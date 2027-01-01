@@ -5,6 +5,7 @@
 
 import * as l10n from '@vscode/l10n';
 import { promises as fs } from 'fs';
+import { tmpdir } from 'os';
 import * as vscode from 'vscode';
 import { CancellationToken } from 'vscode-languageserver-protocol';
 import { ConfigKey, IConfigurationService } from '../../../platform/configuration/common/configurationService';
@@ -25,6 +26,25 @@ import { IChatSessionMetadataStore } from '../common/chatSessionMetadataStore';
 import { ChatSessionWorktreeData, ChatSessionWorktreeFile, ChatSessionWorktreeProperties, ChatSessionWorktreePropertiesV2, IChatSessionWorktreeService } from '../common/chatSessionWorktreeService';
 
 const CHAT_SESSION_WORKTREE_MEMENTO_KEY = 'github.copilot.cli.sessionWorktrees';
+
+/**
+ * Builds the file name used for the temporary patch file that carries a worktree's changes into the
+ * main repository.
+ *
+ * Branch names cannot be used as a path segment: Copilot branches always contain a `/`
+ * (`copilot/<name>`, plus the user's configured `git.branchPrefix`), and a branch name read back
+ * from persisted session metadata is not trusted either — a value like `../../evil` would otherwise
+ * let the extension write and delete files outside the repository's `.git` directory.
+ */
+export function getWorktreePatchFileName(branchName: string): string {
+	const sanitized = branchName
+		.replace(/[\\/]+/g, '-')
+		.replace(/[^a-zA-Z0-9._-]+/g, '-')
+		.replace(/^[.-]+/, '')
+		.replace(/[.-]+$/, '')
+		.slice(0, 100);
+	return sanitized || 'worktree';
+}
 
 export class ChatSessionWorktreeService extends Disposable implements IChatSessionWorktreeService {
 	declare _serviceBrand: undefined;
@@ -253,20 +273,33 @@ export class ChatSessionWorktreeService extends Disposable implements IChatSessi
 			return;
 		}
 
-		// Write the patch to a temporary file
+		// Write the patch to a temporary file. This deliberately does not live in the repository's
+		// `.git` directory: the branch name is not a safe path segment (it contains `/` for every
+		// Copilot branch) and the intermediate directories are not guaranteed to exist.
 		const encoder = new TextEncoder();
-		const patchFilePath = path.join(worktreeProperties.repositoryPath, '.git', `${worktreeProperties.branchName}.patch`);
+		const patchTempDir = await fs.mkdtemp(path.join(tmpdir(), 'copilot-worktree-patch-'));
+		const patchFilePath = path.join(patchTempDir, `${getWorktreePatchFileName(worktreeProperties.branchName)}.patch`);
 		const patchFileUri = vscode.Uri.file(patchFilePath);
-		await vscode.workspace.fs.writeFile(patchFileUri, encoder.encode(patch));
 
 		try {
+			await vscode.workspace.fs.writeFile(patchFileUri, encoder.encode(patch));
 			// Apply patch
 			await this.gitService.applyPatch(vscode.Uri.file(worktreeProperties.repositoryPath), patchFilePath);
 		} catch (error) {
 			this.logService.error(`[ChatSessionWorktreeService][applyWorktreeChanges] Error applying patch file ${patchFilePath} to repository ${worktreeProperties.repositoryPath}: `, error);
 			throw error;
 		} finally {
-			await vscode.workspace.fs.delete(patchFileUri);
+			// Cleanup must never mask the error we are already reporting.
+			try {
+				await vscode.workspace.fs.delete(patchFileUri);
+			} catch {
+				// Already gone.
+			}
+			try {
+				await fs.rm(patchTempDir, { recursive: true, force: true });
+			} catch (cleanupError) {
+				this.logService.warn(`[ChatSessionWorktreeService][applyWorktreeChanges] Failed to clean up temporary patch directory ${patchTempDir}: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`);
+			}
 		}
 
 		// Update base commit for the worktree after applying the changes

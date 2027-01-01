@@ -19,13 +19,35 @@ if (isSanity) {
 const packageJsonPath = resolve(__dirname, 'package.json');
 const raw = readFileSync(packageJsonPath, 'utf8');
 const pkg = JSON.parse(raw);
-pkg.engines.vscode = pkg.engines.vscode.split('-')[0];
 
-// remove the date from the vscode engine version
-writeFileSync(packageJsonPath, JSON.stringify(pkg, null, '\t'));
+// `@vscode/test-cli` cannot resolve an engine range that has a date suffix, so strip it.
+// Only touch the tracked `package.json` when there is actually something to strip: rewriting it
+// unconditionally leaves the working tree dirty if the test run is killed before we restore it.
+const engineVersion = pkg.engines.vscode;
+const engineVersionWithoutDate = engineVersion.split('-')[0];
+if (engineVersionWithoutDate !== engineVersion) {
+	const restore = () => {
+		try {
+			if (readFileSync(packageJsonPath, 'utf8') !== raw) {
+				writeFileSync(packageJsonPath, raw);
+			}
+		} catch {
+			// Best effort: the test run is already failing, don't mask the real error.
+		}
+	};
 
-// and revert it once done
-process.on('exit', () => writeFileSync(packageJsonPath, raw));
+	pkg.engines.vscode = engineVersionWithoutDate;
+	writeFileSync(packageJsonPath, JSON.stringify(pkg, null, '\t'));
+
+	// Restore on every way out, including signals, so a killed run cannot leave a dirty tree behind.
+	process.on('exit', restore);
+	for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+		process.on(signal, () => {
+			restore();
+			process.exit(1);
+		});
+	}
+}
 
 const isRecoveryBuild = !pkg.version.endsWith('.0');
 

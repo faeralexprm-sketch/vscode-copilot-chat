@@ -102,9 +102,12 @@ class DbCache implements IWorkspaceChunkAndEmbeddingCache {
 			enableForeignKeyConstraints: true
 		};
 
+		const dbPath = cacheRoot !== ':memory:' && cacheRoot.scheme === Schemas.file
+			? URI.joinPath(cacheRoot, `workspace-chunks.db`)
+			: undefined;
+
 		let db: sql.DatabaseSync | undefined;
-		if (cacheRoot !== ':memory:' && cacheRoot.scheme === Schemas.file) {
-			const dbPath = URI.joinPath(cacheRoot, `workspace-chunks.db`);
+		if (dbPath) {
 			try {
 				await raceCancellationError(fs.promises.mkdir(path.dirname(dbPath.fsPath), { recursive: true }), token);
 				db = new sql.DatabaseSync(dbPath.fsPath, syncOptions);
@@ -113,7 +116,7 @@ class DbCache implements IWorkspaceChunkAndEmbeddingCache {
 				if (isCancellationError(e)) {
 					throw e;
 				}
-				console.error('Failed to open SQLite database on disk', e);
+				logService.error(e, 'DbWorkspaceChunkAndEmbeddingCache: Failed to open SQLite database on disk, falling back to in-memory cache');
 			}
 		}
 
@@ -123,95 +126,162 @@ class DbCache implements IWorkspaceChunkAndEmbeddingCache {
 		}
 
 		try {
-			db.exec(`
-			PRAGMA journal_mode = OFF;
+			await DbCache.initializeDatabase(db, embeddingType, cacheRoot, workspaceIndex, instantiationService, logService, token);
+		} catch (e) {
+			if (!dbPath || isCancellationError(e)) {
+				db.close();
+				throw e;
+			}
+
+			// A cache database that cannot even be initialized (for example because it was corrupted
+			// by a crash) must never break codebase indexing. Throw it away and rebuild from scratch.
+			logService.error(e, `DbWorkspaceChunkAndEmbeddingCache: Failed to initialize cache database at ${dbPath.fsPath}, recreating it`);
+			try {
+				db.close();
+			} catch {
+				// Already closed.
+			}
+			try {
+				await fs.promises.rm(dbPath.fsPath, { force: true });
+			} catch (rmError) {
+				logService.error(rmError, `DbWorkspaceChunkAndEmbeddingCache: Failed to delete corrupt cache database at ${dbPath.fsPath}`);
+			}
+
+			db = new sql.DatabaseSync(dbPath.fsPath, syncOptions);
+			try {
+				await DbCache.initializeDatabase(db, embeddingType, cacheRoot, workspaceIndex, instantiationService, logService, token);
+			} catch (retryError) {
+				db.close();
+				throw retryError;
+			}
+		}
+
+		return new DbCache(embeddingType, db, logService);
+	}
+
+	private static async initializeDatabase(
+		db: sql.DatabaseSync,
+		embeddingType: EmbeddingType,
+		cacheRoot: URI | ':memory:',
+		workspaceIndex: IWorkspaceFileIndex,
+		instantiationService: IInstantiationService,
+		logService: ILogService,
+		token: CancellationToken,
+	): Promise<void> {
+		// `journal_mode = MEMORY` keeps the rollback journal in memory (so it is still as fast as the
+		// previous `OFF` setting), but unlike `OFF` it can actually roll a transaction back. Crash
+		// safety is handled by `create`, which drops and rebuilds the database if it cannot be opened.
+		db.exec(`
+			PRAGMA journal_mode = MEMORY;
 			PRAGMA synchronous = 0;
 			PRAGMA cache_size = 10000;
 			PRAGMA locking_mode = EXCLUSIVE;
 			PRAGMA temp_store = MEMORY;
 		`);
 
-			db.exec(`
-				CREATE TABLE IF NOT EXISTS CacheMeta (
-					version TEXT NOT NULL,
-					embeddingModel TEXT
-				);
+		db.exec(`
+			CREATE TABLE IF NOT EXISTS CacheMeta (
+				version TEXT NOT NULL,
+				embeddingModel TEXT
+			);
 
-				CREATE TABLE IF NOT EXISTS Files (
-					id INTEGER PRIMARY KEY AUTOINCREMENT,
-					uri TEXT NOT NULL UNIQUE,
-					contentVersionId TEXT
-				);
+			CREATE TABLE IF NOT EXISTS Files (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				uri TEXT NOT NULL UNIQUE,
+				contentVersionId TEXT
+			);
 
-				CREATE TABLE IF NOT EXISTS FileChunks (
-					id INTEGER PRIMARY KEY AUTOINCREMENT,
-					fileId INTEGER NOT NULL,
-					text TEXT NOT NULL,
-					range_startLineNumber INTEGER NOT NULL,
-					range_startColumn INTEGER NOT NULL,
-					range_endLineNumber INTEGER NOT NULL,
-					range_endColumn INTEGER NOT NULL,
-					embedding BINARY NOT NULL,
-					chunkHash TEXT NOT NULL,
-					FOREIGN KEY (fileId) REFERENCES Files(id) ON DELETE CASCADE
-				);
+			CREATE TABLE IF NOT EXISTS FileChunks (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				fileId INTEGER NOT NULL,
+				text TEXT NOT NULL,
+				range_startLineNumber INTEGER NOT NULL,
+				range_startColumn INTEGER NOT NULL,
+				range_endLineNumber INTEGER NOT NULL,
+				range_endColumn INTEGER NOT NULL,
+				embedding BINARY NOT NULL,
+				chunkHash TEXT NOT NULL,
+				FOREIGN KEY (fileId) REFERENCES Files(id) ON DELETE CASCADE
+			);
 
-				CREATE INDEX IF NOT EXISTS idx_files_uri ON Files(uri);
-				CREATE INDEX IF NOT EXISTS idx_filechunks_fileId ON FileChunks(fileId);
-			`);
+			CREATE INDEX IF NOT EXISTS idx_files_uri ON Files(uri);
+			CREATE INDEX IF NOT EXISTS idx_filechunks_fileId ON FileChunks(fileId);
+		`);
 
-			const versionResult = db.prepare('SELECT version, embeddingModel FROM CacheMeta LIMIT 1').get();
-			if (!versionResult || versionResult.version !== this.version || versionResult.embeddingModel !== embeddingType.id) {
-				// Clear everything
-				db.exec('DELETE FROM CacheMeta; DELETE FROM Files; DELETE FROM FileChunks;');
-			}
-
-			// Update cache metadata
-			db.exec('DELETE FROM CacheMeta;');
-			db.prepare('INSERT INTO CacheMeta (version, embeddingModel) VALUES (?, ?)').run(this.version, embeddingType.id);
-
-			// Clean up old disk db if it exists
-			if (cacheRoot !== ':memory:') {
-				void instantiationService.invokeFunction(accessor => OldDiskCache.deleteDiskCache(accessor, cacheRoot));
-			}
-
-			// Validate all files in the database against the workspace index and remove any that are no longer present
-			await raceCancellationError(workspaceIndex.initialize(), token);
-
-			const allFilesStmt = db.prepare('SELECT id, uri FROM Files');
-			try {
-				db.exec('BEGIN TRANSACTION');
-				for (const row of allFilesStmt.all()) {
-					try {
-						const uri = URI.parse(row.uri as string);
-						if (workspaceIndex.get(uri)) {
-							continue;
-						}
-					} catch {
-						// noop
-					}
-
-					db.prepare('DELETE FROM Files WHERE id = ?').run(row.id as number);
-				}
-			} finally {
-				db.exec('COMMIT');
-			}
-		} catch (e) {
-			db.close();
-			throw e;
+		const versionResult = db.prepare('SELECT version, embeddingModel FROM CacheMeta LIMIT 1').get();
+		if (!versionResult || versionResult.version !== DbCache.version || versionResult.embeddingModel !== embeddingType.id) {
+			// Clear everything
+			db.exec('DELETE FROM CacheMeta; DELETE FROM Files; DELETE FROM FileChunks;');
 		}
 
-		return new DbCache(embeddingType, db);
+		// Update cache metadata
+		db.exec('DELETE FROM CacheMeta;');
+		db.prepare('INSERT INTO CacheMeta (version, embeddingModel) VALUES (?, ?)').run(DbCache.version, embeddingType.id);
+
+		// Clean up old disk db if it exists
+		if (cacheRoot !== ':memory:') {
+			void instantiationService.invokeFunction(accessor => OldDiskCache.deleteDiskCache(accessor, cacheRoot));
+		}
+
+		// Validate all files in the database against the workspace index and remove any that are no longer present
+		await raceCancellationError(workspaceIndex.initialize(), token);
+
+		const allFilesStmt = db.prepare('SELECT id, uri FROM Files');
+		const deleteFileStmt = db.prepare('DELETE FROM Files WHERE id = ?');
+		DbCache.runInTransaction(db, () => {
+			for (const row of allFilesStmt.all()) {
+				try {
+					const uri = URI.parse(row.uri as string);
+					if (workspaceIndex.get(uri)) {
+						continue;
+					}
+				} catch {
+					// noop
+				}
+
+				deleteFileStmt.run(row.id as number);
+			}
+		});
+	}
+
+	/**
+	 * Runs {@linkcode fn} inside a transaction, rolling back if it throws.
+	 *
+	 * A `try { ... } finally { COMMIT }` block is not enough: if the body throws, the transaction is
+	 * left open (or the commit itself throws and masks the original error) and a partially written
+	 * entry is committed.
+	 */
+	private static runInTransaction<T>(db: sql.DatabaseSync, fn: () => T): T {
+		db.exec('BEGIN TRANSACTION');
+		try {
+			const result = fn();
+			db.exec('COMMIT');
+			return result;
+		} catch (e) {
+			try {
+				db.exec('ROLLBACK');
+			} catch {
+				// SQLite may have already rolled the transaction back (e.g. on a fatal I/O error).
+				// Don't let that hide the original failure.
+			}
+			throw e;
+		}
 	}
 
 	private readonly _inMemory = new ResourceMap<CacheEntry>();
+	private _isDisposed = false;
 
 	private constructor(
 		private readonly embeddingType: EmbeddingType,
-		private readonly db: sql.DatabaseSync
+		private readonly db: sql.DatabaseSync,
+		private readonly logService: ILogService,
 	) { }
 
 	dispose(): void {
+		if (this._isDisposed) {
+			return;
+		}
+		this._isDisposed = true;
 		this.db.close();
 	}
 
@@ -332,36 +402,45 @@ class DbCache implements IWorkspaceChunkAndEmbeddingCache {
 			})
 			.then(newEntry => {
 				const current = this._inMemory.get(file.uri);
-				if (entry === current) {
-					if (newEntry.state === 'rejected') {
-						this._inMemory.set(file.uri, newEntry);
-						this.db.prepare('DELETE FROM Files WHERE uri = ?').run(file.uri.toString());
-					} else {
-						this._inMemory.delete(file.uri);
-						const fileResult = this.db.prepare('INSERT OR REPLACE INTO Files (uri, contentVersionId) VALUES (?, ?)')
-							.run(file.uri.toString(), inContentVersionId);
-
-						try {
-							const insertStatement = this.db.prepare(`INSERT INTO FileChunks (fileId, text, range_startLineNumber, range_startColumn, range_endLineNumber, range_endColumn, embedding, chunkHash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
-
-							this.db.exec('BEGIN TRANSACTION');
-							for (const chunk of newEntry.value ?? []) {
-								insertStatement.run(
-									fileResult.lastInsertRowid as number,
-									chunk.chunk.text,
-									chunk.chunk.range.startLineNumber,
-									chunk.chunk.range.startColumn,
-									chunk.chunk.range.endLineNumber,
-									chunk.chunk.range.endColumn,
-									packEmbedding(chunk.embedding),
-									chunk.chunkHash ?? '',
-								);
-							}
-						} finally {
-							this.db.exec('COMMIT');
-						}
-					}
+				if (entry !== current) {
+					return;
 				}
+
+				if (newEntry.state === 'rejected') {
+					this._inMemory.set(file.uri, newEntry);
+					this.db.prepare('DELETE FROM Files WHERE uri = ?').run(file.uri.toString());
+					return;
+				}
+
+				this._inMemory.delete(file.uri);
+
+				// The file row and its chunks must be written atomically. Writing the row on its own would
+				// leave an entry that looks up to date but has no chunks, so the file would be missing from
+				// the index until it changes on disk again.
+				DbCache.runInTransaction(this.db, () => {
+					const fileResult = this.db.prepare('INSERT OR REPLACE INTO Files (uri, contentVersionId) VALUES (?, ?)')
+						.run(file.uri.toString(), inContentVersionId);
+
+					const insertStatement = this.db.prepare(`INSERT INTO FileChunks (fileId, text, range_startLineNumber, range_startColumn, range_endLineNumber, range_endColumn, embedding, chunkHash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+					for (const chunk of newEntry.value ?? []) {
+						insertStatement.run(
+							fileResult.lastInsertRowid as number,
+							chunk.chunk.text,
+							chunk.chunk.range.startLineNumber,
+							chunk.chunk.range.startColumn,
+							chunk.chunk.range.endLineNumber,
+							chunk.chunk.range.endColumn,
+							packEmbedding(chunk.embedding),
+							chunk.chunkHash ?? '',
+						);
+					}
+				});
+			})
+			.catch(error => {
+				// Persisting the cache is best effort: a failure here must not surface as an unhandled
+				// rejection in the extension host. Drop the entry so a later update() recomputes it.
+				this._inMemory.delete(file.uri);
+				this.logService.error(error, `DbWorkspaceChunkAndEmbeddingCache: Failed to write chunks for ${file.uri.toString()}`);
 			});
 
 		return chunks;

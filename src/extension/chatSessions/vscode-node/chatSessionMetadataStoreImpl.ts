@@ -10,7 +10,6 @@ import { createDirectoryIfNotExists, IFileSystemService } from '../../../platfor
 import { ILogService } from '../../../platform/log/common/logService';
 import { findLast } from '../../../util/vs/base/common/arraysFind';
 import { SequencerByKey, ThrottledDelayer } from '../../../util/vs/base/common/async';
-import { Lazy } from '../../../util/vs/base/common/lazy';
 import { Disposable } from '../../../util/vs/base/common/lifecycle';
 import { dirname, isEqual } from '../../../util/vs/base/common/resources';
 import { ChatSessionMetadataFile, IChatSessionMetadataStore, RepositoryProperties, RequestDetails, WorkspaceFolderEntry } from '../common/chatSessionMetadataStore';
@@ -30,7 +29,7 @@ export class ChatSessionMetadataStore extends Disposable implements IChatSession
 	private _cache: Record<string, ChatSessionMetadataFile> = {};
 	private readonly _cacheDirectory: Uri;
 	private readonly _cacheFile: Uri;
-	private readonly _intialize: Lazy<Promise<void>>;
+	private _initializePromise: Promise<void> | undefined;
 	private readonly _updateStorageDebouncer = this._register(new ThrottledDelayer<void>(1_000));
 	private readonly _requestMappingWriteSequencer = new SequencerByKey<string>();
 	private readonly _metadataWriteSequencer = new SequencerByKey<string>();
@@ -44,10 +43,28 @@ export class ChatSessionMetadataStore extends Disposable implements IChatSession
 
 		this._cacheDirectory = Uri.joinPath(this.extensionContext.globalStorageUri, 'copilotcli');
 		this._cacheFile = Uri.joinPath(this._cacheDirectory, BULK_METADATA_FILENAME);
-		this._intialize = new Lazy<Promise<void>>(this.initializeStorage.bind(this));
-		this._intialize.value.catch(error => {
-			this.logService.error('[ChatSessionMetadataStore] Initialization failed: ', error);
+		// Initialize eagerly, but route the failure through `ensureInitialized` so it is logged and
+		// retried on the next access instead of being cached as a permanently rejected promise.
+		void this.ensureInitialized().catch(() => { /* logged in ensureInitialized */ });
+	}
+
+	/**
+	 * Returns the (single) initialization promise, retrying on the next access if a previous attempt
+	 * failed. Previously a failure here was cached forever by `Lazy`, which made every metadata
+	 * operation (worktree lookup, session titles, request mapping, ...) reject for the rest of the
+	 * session.
+	 */
+	private ensureInitialized(): Promise<void> {
+		if (this._initializePromise) {
+			return this._initializePromise;
+		}
+
+		this._initializePromise = this.initializeStorage().catch(error => {
+			this.logService.error(error, '[ChatSessionMetadataStore] Initialization failed, will retry on next access: ');
+			this._initializePromise = undefined;
+			throw error;
 		});
+		return this._initializePromise;
 	}
 
 	private async initializeStorage(): Promise<void> {
@@ -102,8 +119,16 @@ export class ChatSessionMetadataStore extends Disposable implements IChatSession
 			if (sessionId.startsWith('untitled-')) {
 				continue;
 			}
+			let parsedData: ChatSessionWorktreeProperties;
+			try {
+				parsedData = value.version === 1 ? { ...JSON.parse(value.data), version: 1 } : JSON.parse(value.data);
+			} catch (e) {
+				// A single unreadable entry must not abort loading all the other sessions' metadata.
+				this.logService.error(e, `[ChatSessionMetadataStore] Ignoring unreadable worktree metadata for session ${sessionId}: `);
+				continue;
+			}
+
 			if (sessionId in this._cache && this._cache[sessionId].worktreeProperties) {
-				const parsedData: ChatSessionWorktreeProperties = value.version === 1 ? { ...JSON.parse(value.data), version: 1 } : JSON.parse(value.data);
 				const changesInFileStorage = this._cache[sessionId].worktreeProperties?.changes;
 				const changesInGlobalState = parsedData.changes;
 				// There was a bug that resulted in changes not being written to file storage, but they were written to global state.
@@ -113,10 +138,7 @@ export class ChatSessionMetadataStore extends Disposable implements IChatSession
 				}
 			}
 			cacheUpdated = true;
-			{
-				const parsedData: ChatSessionWorktreeProperties = value.version === 1 ? { ...JSON.parse(value.data), version: 1 } : JSON.parse(value.data);
-				this._cache[sessionId] = { ...this._cache[sessionId], workspaceFolder: undefined, worktreeProperties: parsedData, writtenToDisc: false };
-			}
+			this._cache[sessionId] = { ...this._cache[sessionId], workspaceFolder: undefined, worktreeProperties: parsedData, writtenToDisc: false };
 		}
 
 		for (const [sessionId, metadata] of Object.entries(this._cache)) {
@@ -133,7 +155,11 @@ export class ChatSessionMetadataStore extends Disposable implements IChatSession
 
 		if (cacheUpdated) {
 			// Writing to file is most important.
-			await this.writeToGlobalStorage(this._cache);
+			try {
+				await this.writeToGlobalStorage(this._cache);
+			} catch (e) {
+				this.logService.error(e, '[ChatSessionMetadataStore] Failed to write bulk metadata while initializing: ');
+			}
 		}
 
 		// To be enabled after testing. So we dont' blow away the data.
@@ -150,12 +176,17 @@ export class ChatSessionMetadataStore extends Disposable implements IChatSession
 	}
 
 	async deleteSessionMetadata(sessionId: string): Promise<void> {
-		await this._intialize.value;
+		await this.ensureInitialized();
 		if (sessionId in this._cache) {
 			delete this._cache[sessionId];
-			const data = await this.getGlobalStorageData();
-			delete data[sessionId];
-			await this.writeToGlobalStorage(data);
+			try {
+				const data = await this.getGlobalStorageData();
+				delete data[sessionId];
+				await this.writeToGlobalStorage(data);
+			} catch (e) {
+				// A corrupt or unreadable bulk file must not prevent deleting the session's other files.
+				this.logService.error(e, `[ChatSessionMetadataStore] Failed to remove session ${sessionId} from bulk metadata: `);
+			}
 		}
 		try {
 			await this.fileSystemService.delete(this.getRequestMappingFileUri(sessionId));
@@ -168,7 +199,7 @@ export class ChatSessionMetadataStore extends Disposable implements IChatSession
 		if (isUntitledSessionId(sessionId)) {
 			return;
 		}
-		await this._intialize.value;
+		await this.ensureInitialized();
 		const existing = this._cache[sessionId] ?? {};
 		const metadata: ChatSessionMetadataFile = { ...existing, ...fields };
 		this._cache[sessionId] = metadata;
@@ -196,7 +227,7 @@ export class ChatSessionMetadataStore extends Disposable implements IChatSession
 	getWorktreeProperties(sessionId: string): Promise<ChatSessionWorktreeProperties | undefined>;
 	getWorktreeProperties(folder: Uri): Promise<ChatSessionWorktreeProperties | undefined>;
 	async getWorktreeProperties(sessionId: string | Uri): Promise<ChatSessionWorktreeProperties | undefined> {
-		await this._intialize.value;
+		await this.ensureInitialized();
 		if (typeof sessionId === 'string') {
 			const metadata = await this.getSessionMetadata(sessionId);
 			return metadata?.worktreeProperties;
@@ -213,7 +244,7 @@ export class ChatSessionMetadataStore extends Disposable implements IChatSession
 		}
 	}
 	async getSessionIdForWorktree(folder: vscode.Uri): Promise<string | undefined> {
-		await this._intialize.value;
+		await this.ensureInitialized();
 		for (const [sessionId, value] of Object.entries(this._cache)) {
 			if (value.worktreeProperties?.worktreePath && isEqual(vscode.Uri.file(value.worktreeProperties.worktreePath), folder)) {
 				return sessionId;
@@ -223,7 +254,7 @@ export class ChatSessionMetadataStore extends Disposable implements IChatSession
 	}
 
 	async getSessionIdForWorkspaceFolder(folder: vscode.Uri): Promise<string[]> {
-		await this._intialize.value;
+		await this.ensureInitialized();
 		const sessionIds: string[] = [];
 		for (const [sessionId, value] of Object.entries(this._cache)) {
 			if (value.workspaceFolder?.folderPath && isEqual(vscode.Uri.file(value.workspaceFolder.folderPath), folder)) {
@@ -294,7 +325,7 @@ export class ChatSessionMetadataStore extends Disposable implements IChatSession
 	}
 
 	async getRequestDetails(sessionId: string): Promise<RequestDetails[]> {
-		await this._intialize.value;
+		await this.ensureInitialized();
 		const fileUri = this.getRequestMappingFileUri(sessionId);
 		try {
 			const content = await this.fileSystemService.readFile(fileUri);
@@ -305,7 +336,7 @@ export class ChatSessionMetadataStore extends Disposable implements IChatSession
 	}
 
 	async updateRequestDetails(sessionId: string, details: (Partial<RequestDetails> & { vscodeRequestId: string })[]): Promise<void> {
-		await this._intialize.value;
+		await this.ensureInitialized();
 		if (isUntitledSessionId(sessionId)) {
 			return;
 		}
@@ -334,7 +365,7 @@ export class ChatSessionMetadataStore extends Disposable implements IChatSession
 	}
 
 	private async writeRequestDetails(sessionId: string, details: RequestDetails[]): Promise<void> {
-		await this._intialize.value;
+		await this.ensureInitialized();
 		if (isUntitledSessionId(sessionId)) {
 			return;
 		}
@@ -350,7 +381,7 @@ export class ChatSessionMetadataStore extends Disposable implements IChatSession
 		if (isUntitledSessionId(sessionId)) {
 			return undefined;
 		}
-		await this._intialize.value;
+		await this.ensureInitialized();
 		if (sessionId in this._cache) {
 			return this._cache[sessionId];
 		}

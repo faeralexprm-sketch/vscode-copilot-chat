@@ -724,7 +724,7 @@ describe('ChatSessionMetadataStore', () => {
 			store.dispose();
 		});
 
-		it('should log error when initialization fails', async () => {
+		it('should log error when the bulk metadata write fails but keep initializing', async () => {
 			extensionContext.globalState.seed(WORKSPACE_FOLDER_MEMENTO_KEY, {
 				'session-1': { folderPath: Uri.file('/workspace/a').fsPath, timestamp: 100 },
 			});
@@ -732,10 +732,15 @@ describe('ChatSessionMetadataStore', () => {
 
 			const store = await createStore();
 
+			// `ILogService.error` takes the error first, then the message.
 			expect(logService.error).toHaveBeenCalledWith(
-				'[ChatSessionMetadataStore] Initialization failed: ',
 				expect.any(Error),
+				expect.stringContaining('[ChatSessionMetadataStore] Failed to write bulk metadata'),
 			);
+
+			// A failed write must not make the store unusable: the data came from global state.
+			const folder = await store.getSessionWorkspaceFolder('session-1');
+			expect(folder?.fsPath).toBe(Uri.file('/workspace/a').fsPath);
 			store.dispose();
 		});
 	});
@@ -1780,9 +1785,55 @@ describe('ChatSessionMetadataStore', () => {
 			const store = await createStore();
 
 			expect(logService.error).toHaveBeenCalledWith(
-				'[ChatSessionMetadataStore] Initialization failed: ',
 				expect.any(Error),
+				expect.stringContaining('[ChatSessionMetadataStore] Failed to write bulk metadata'),
 			);
+
+			// The migrated entry is still readable even though it could not be persisted.
+			const folder = await store.getSessionWorkspaceFolder('session-1');
+			expect(folder?.fsPath).toBe(Uri.file('/workspace/a').fsPath);
+			store.dispose();
+		});
+
+		it('should ignore an unreadable worktree memento entry and still load the other sessions', async () => {
+			extensionContext.globalState.seed(WORKTREE_MEMENTO_KEY, {
+				'session-bad': { data: '{ this is not json', version: 2 },
+				'session-good': makeWorktreeData(makeWorktreeV1Props({ branchName: 'good-branch' })),
+			});
+
+			const store = await createStore();
+
+			// The malformed entry is skipped...
+			expect(await store.getWorktreeProperties('session-bad')).toBeUndefined();
+			expect(logService.error).toHaveBeenCalled();
+
+			// ...and, crucially, it does not stop the remaining sessions from loading.
+			const good = await store.getWorktreeProperties('session-good');
+			expect(good?.branchName).toBe('good-branch');
+			store.dispose();
+		});
+
+		it('should retry initialization on the next access after a failed attempt', async () => {
+			extensionContext.globalState.seed(WORKSPACE_FOLDER_MEMENTO_KEY, {
+				'session-1': { folderPath: Uri.file('/workspace/a').fsPath, timestamp: 100 },
+			});
+
+			// Fail the very first initialization, then let it succeed.
+			const getSpy = vi.spyOn(extensionContext.globalState, 'get');
+			getSpy.mockImplementationOnce(() => { throw new Error('memento unavailable'); });
+
+			const store = await createStore();
+			getSpy.mockRestore();
+
+			expect(logService.error).toHaveBeenCalledWith(
+				expect.any(Error),
+				expect.stringContaining('will retry on next access'),
+			);
+
+			// Previously the rejected initialization promise was cached forever, so this call would
+			// reject for the rest of the session.
+			const folder = await store.getSessionWorkspaceFolder('session-1');
+			expect(folder?.fsPath).toBe(Uri.file('/workspace/a').fsPath);
 			store.dispose();
 		});
 
