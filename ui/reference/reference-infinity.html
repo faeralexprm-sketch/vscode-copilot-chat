@@ -1,0 +1,1374 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Этерна · Prometheus Infinity UI</title>
+<style>
+  :root{
+    --bg:#050403; --amber:#ff8c1e; --amber2:#ff5a0a; --gold:#f59e0b; --line:rgba(120,50,10,.4);
+    --gap:2px; --pad:clamp(2px,1.4vw,14px); --r:clamp(10px,3.2vw,18px);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;width:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:var(--bg); color:#fff; overflow:hidden;
+  }
+  .app{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden}
+
+  /* ember backdrop */
+  .backdrop{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+  .glow-core{position:absolute;left:50%;top:33%;width:60vh;height:60vh;transform:translate(-50%,-50%);
+    border-radius:50%;filter:blur(40px);
+    background:radial-gradient(circle,rgba(255,120,20,.18),rgba(120,40,5,.06) 45%,transparent 70%)}
+  .glow-bottom{position:absolute;bottom:-128px;left:50%;width:120vw;height:40vh;transform:translateX(-50%);
+    border-radius:100%;filter:blur(60px);
+    background:radial-gradient(ellipse,rgba(255,90,10,.12),transparent 65%)}
+  .dust{position:absolute;inset:0;opacity:.5;
+    background:
+      radial-gradient(1px 1px at 20% 30%, rgba(255,180,120,.5), transparent),
+      radial-gradient(1px 1px at 70% 60%, rgba(255,140,60,.4), transparent),
+      radial-gradient(1.5px 1.5px at 40% 80%, rgba(255,160,90,.35), transparent),
+      radial-gradient(1px 1px at 85% 20%, rgba(255,200,150,.4), transparent),
+      radial-gradient(1px 1px at 10% 70%, rgba(255,150,70,.3), transparent)}
+  .veil{position:absolute;inset:0;background:rgba(0,0,0,.4)}
+
+  .main{position:relative;z-index:10;display:flex;flex-direction:column;flex:1;overflow:hidden}
+
+  /* header */
+  header{display:flex;align-items:center;justify-content:space-between;height:64px;flex-shrink:0;
+    padding:0 12px;border-bottom:1px solid var(--line);
+    background:linear-gradient(to bottom,rgba(0,0,0,.65),rgba(0,0,0,.2));backdrop-filter:blur(8px)}
+  .icon-btn{display:flex;align-items:center;justify-content:center;width:38px;height:38px;border:none;
+    background:transparent;color:var(--amber);border-radius:10px;cursor:pointer;flex-shrink:0}
+  .icon-btn:hover{background:rgba(255,140,30,.12)}
+  .title{text-align:center;line-height:1.15;min-width:0;padding:0 6px}
+  .title h1{font-size:14px;font-weight:800;text-transform:uppercase;letter-spacing:.25em;white-space:nowrap;
+    background:linear-gradient(to right,#fff,#ffd2a8,var(--amber));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .title p{font-size:9px;text-transform:uppercase;letter-spacing:.35em;color:#9a4c18;white-space:nowrap}
+
+  /* skills */
+  .skills{flex-shrink:0;border-bottom:1px solid rgba(120,50,10,.2);background:rgba(0,0,0,.3);
+    padding:10px 14px;backdrop-filter:blur(4px)}
+  .skills-row{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+  .skills-row::-webkit-scrollbar{display:none}
+  .chip{display:flex;align-items:center;gap:7px;flex-shrink:0;padding:7px 13px;border-radius:999px;cursor:pointer;
+    border:1px solid rgba(180,80,20,.4);background:linear-gradient(to bottom,rgba(60,25,5,.5),rgba(60,25,5,.15));
+    box-shadow:0 0 20px -12px rgba(255,120,20,.6)}
+  .chip:hover{border-color:rgba(255,140,30,.7)}
+  .chip svg{width:13px;height:13px;color:var(--amber)}
+  .chip span{white-space:nowrap;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.14em;color:#ffe8d6}
+
+  /* messages */
+  .messages{flex:1;overflow-y:auto;padding:20px 16px 84px;display:flex;flex-direction:column;gap:14px}
+  .row{display:flex}
+  .row.user{justify-content:flex-end}
+  .row.bot{justify-content:flex-start}
+  .bubble{max-width:84%;padding:10px 15px;font-size:14px;line-height:1.5;border-radius:16px;word-break:break-word}
+  .bubble.user{border-bottom-right-radius:4px;border:1px solid rgba(255,140,30,.3);
+    background:linear-gradient(to bottom right,rgba(255,100,10,.22),rgba(120,40,5,.12));color:#fff4ea}
+  .bubble.bot{border-bottom-left-radius:4px;border:1px solid rgba(255,255,255,.07);
+    background:rgba(255,255,255,.045);color:#e6e6e6;backdrop-filter:blur(4px);cursor:pointer}
+  .bubble.bot.speaking{border-color:rgba(255,140,30,.5);box-shadow:0 0 22px -6px rgba(255,120,20,.7)}
+
+  /* agent plan plate */
+  .plate{max-width:94%;width:100%;overflow:hidden;border-radius:16px;border:1px solid rgba(255,140,30,.4);
+    background:linear-gradient(to bottom,#160d05,#0a0604);box-shadow:0 0 40px -12px rgba(255,120,20,.55)}
+  .plate-head{display:flex;align-items:center;gap:8px;border-bottom:1px solid rgba(120,50,10,.4);
+    background:rgba(0,0,0,.35);padding:10px 14px}
+  .plate-head .lbl{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.22em;color:var(--amber)}
+  .plate-head .tier{margin-left:auto;display:flex;align-items:center;gap:4px;border:1px solid rgba(180,80,20,.5);
+    background:rgba(60,25,5,.4);border-radius:999px;padding:2px 8px;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:#ffb380}
+  .plate-head svg{width:14px;height:14px;color:var(--amber)}
+  .plate-title{display:flex;gap:8px;padding:12px 14px 0;font-size:14px;font-weight:600;color:#fff2e8}
+  .plate-title svg{width:16px;height:16px;flex-shrink:0;color:var(--amber);margin-top:2px}
+  .plate-steps{list-style:none;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+  .step{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.025);border-radius:8px;padding:7px 10px}
+  .step .dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;background:rgba(120,50,10,.7)}
+  .step.running .dot{background:#ff9a3c;animation:pulse 1s infinite}
+  .step.done .dot{background:#34d399}
+  .step svg{width:14px;height:14px;flex-shrink:0;color:rgba(255,140,30,.85)}
+  .step span{font-size:12px;color:rgba(255,210,175,.72)}
+  .step.running span{color:#ffd2a8}
+  .step.done span{color:rgba(120,230,180,.8);text-decoration:line-through;text-decoration-color:rgba(52,211,153,.4)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .spin svg{animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .plate-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid rgba(120,50,10,.4);background:rgba(0,0,0,.35);padding:10px 14px}
+  .plate-foot .hint{margin-right:auto;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#a0531c}
+  .plate-foot .status{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;display:flex;align-items:center;gap:6px}
+  .status.ok{color:#6ee7b7}.status.bad{color:#f87171}.status.run{color:#ffd2a8}
+  .btn-approve,.btn-reject{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:none;cursor:pointer;
+    border-radius:999px;padding:7px 14px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em}
+  .btn-approve{color:#000;background:linear-gradient(to bottom right,var(--amber),#b54200);box-shadow:0 0 18px -4px rgba(255,120,20,.8)}
+  .btn-reject{color:#fca5a5;border:1px solid rgba(248,113,113,.35);background:rgba(80,15,15,.35)}
+  .btn-approve:active,.btn-reject:active{transform:scale(.96)}
+  .btn-approve svg,.btn-reject svg{width:12px;height:12px}
+
+  /* floating amber terminal button matching 17838.jpg */
+  .fab-term{position:fixed;right:18px;bottom:136px;z-index:35;width:52px;height:52px;border-radius:50%;
+    border:none;cursor:pointer;background:linear-gradient(145deg,#fbbf24,#f59e0b);color:#1a0f05;
+    box-shadow:0 8px 28px -6px rgba(245,158,11,.85);display:flex;align-items:center;justify-content:center;transition:transform .15s}
+  .fab-term:active{transform:scale(.93)}
+  .fab-term svg{width:22px;height:22px}
+
+  /* input dock */
+  .dock{flex-shrink:0;border-top:1px solid var(--line);
+    background:linear-gradient(to top,rgba(0,0,0,.85),rgba(0,0,0,.35));
+    padding:12px 14px calc(14px + env(safe-area-inset-bottom));backdrop-filter:blur(8px)}
+  .dock-inner{display:flex;align-items:center;gap:8px;border:1px solid rgba(255,140,30,.32);
+    border-radius:999px;background:rgba(0,0,0,.55);padding:5px;box-shadow:0 0 30px -10px rgba(255,120,20,.5)}
+  .dock-inner:focus-within{border-color:rgba(255,140,30,.7)}
+  .dock input{flex:1;min-width:0;background:transparent;border:none;outline:none;color:#fff;font-size:14px;padding:8px 14px}
+  .dock input::placeholder{color:rgba(200,120,60,.65)}
+  .run{display:flex;align-items:center;gap:6px;border:none;cursor:pointer;border-radius:999px;flex-shrink:0;
+    padding:9px 18px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.12em;color:#000;
+    background:linear-gradient(to bottom right,var(--amber),#b54200);box-shadow:0 0 20px -4px rgba(255,120,20,.8)}
+  .run:active{transform:scale(.96)}
+  .run svg{width:14px;height:14px}
+
+  /* toolrow above input */
+  .toolrow{display:flex;align-items:center;gap:7px;overflow-x:auto;scrollbar-width:none;margin-bottom:9px}
+  .toolrow::-webkit-scrollbar{display:none}
+  .skillpill{display:flex;align-items:center;gap:6px;flex-shrink:0;cursor:pointer;
+    border:1px solid rgba(180,80,20,.4);background:rgba(60,25,5,.25);color:#ffd2a8;
+    border-radius:999px;padding:6px 11px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+  .skillpill:hover{background:rgba(90,35,8,.4)}
+  .skillpill svg{width:12px;height:12px;color:var(--amber)}
+  .mcp-btn{margin-left:auto;display:flex;align-items:center;gap:6px;flex-shrink:0;cursor:pointer;
+    border:1px solid rgba(255,140,30,.55);background:linear-gradient(to bottom right,rgba(255,100,10,.3),rgba(120,40,5,.2));
+    color:#fff2e8;border-radius:999px;padding:6px 13px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;
+    box-shadow:0 0 18px -6px rgba(255,120,20,.7)}
+  .mcp-btn svg{width:13px;height:13px;color:#ffb380}
+
+  /* sidebar */
+  .scrim{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.7);backdrop-filter:blur(4px);display:none}
+  .scrim.open{display:block}
+  aside{position:fixed;inset:0 auto 0 0;z-index:50;width:292px;max-width:82vw;transform:translateX(-100%);
+    display:flex;flex-direction:column;
+    border-right:1px solid rgba(120,50,10,.5);background:rgba(7,5,4,.97);backdrop-filter:blur(16px);
+    transition:transform .28s ease}
+  aside.open{transform:translateX(0);box-shadow:10px 0 50px -20px rgba(255,120,20,.5)}
+  .aside-head{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--line)}
+  .aside-head h2{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.3em;
+    background:linear-gradient(to right,#fff,var(--amber));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px;border-bottom:1px solid var(--line)}
+  .act{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;
+    border:1px solid rgba(180,80,20,.4);background:rgba(60,25,5,.2);border-radius:12px;padding:9px 4px;color:#ffd2a8}
+  .act:hover{background:rgba(90,35,8,.35)}
+  .act svg{width:16px;height:16px;color:var(--amber)}
+  .act span{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em}
+  .inline-create{display:none;padding:10px 12px;border-bottom:1px solid var(--line);background:rgba(255,140,30,.05);gap:6px;flex-direction:column}
+  .inline-create.open{display:flex}
+  .inline-create-row{display:flex;gap:6px}
+  .tree-wrap{flex:1;overflow-y:auto;padding:12px}
+  .tree-children{margin-left:12px;border-left:1px solid rgba(120,50,10,.3);padding-left:8px}
+  .folder{display:flex;align-items:center;gap:8px;padding:6px 8px;font-size:13px;color:#b89c84}
+  .folder svg{width:15px;height:15px;color:#9a4c18}
+  .file{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:10px;
+    border:1px solid transparent;background:transparent;color:#ffe8d6;font-size:13px;cursor:pointer;width:100%;text-align:left}
+  .file:hover{border-color:rgba(255,140,30,.3);background:rgba(255,140,30,.1);color:var(--amber)}
+  .file svg{width:15px;height:15px;color:var(--amber);flex-shrink:0}
+  .aside-foot{padding:14px 18px;border-top:1px solid var(--line)}
+  .aside-foot p{font-size:10px;text-transform:uppercase;letter-spacing:.28em;color:#8a4515}
+
+  /* modals */
+  .modal{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;
+    background:rgba(0,0,0,.88);backdrop-filter:blur(8px)}
+  .modal.open{display:flex}
+  .modal-card{display:flex;flex-direction:column;width:100%;height:100%;overflow:hidden;
+    border:1px solid rgba(255,140,30,.28);background:#0a0807;box-shadow:0 0 60px -15px rgba(255,120,20,.4)}
+  @media(min-width:640px){.modal{padding:16px}.modal-card{height:88vh;max-width:1024px;border-radius:16px}.opt-card{height:90vh;max-width:740px}}
+  .modal-head{display:flex;align-items:center;justify-content:space-between;min-height:56px;padding:0 16px;flex-shrink:0;
+    border-bottom:1px solid var(--line);background:linear-gradient(to right,#120b06,#070504)}
+  .modal-head .name{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.18em;color:var(--amber)}
+  .modal-head .name svg{width:16px;height:16px}
+  .modal-actions{display:flex;align-items:center;gap:6px}
+  .save-btn{display:flex;align-items:center;gap:6px;border:1px solid rgba(255,140,30,.35);background:rgba(255,140,30,.12);
+    color:#ffc89a;border-radius:8px;padding:6px 12px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;cursor:pointer}
+  .save-btn:hover{background:rgba(255,140,30,.22)}
+  .save-btn svg{width:14px;height:14px}
+  .panes{display:flex;flex-direction:column;flex:1;overflow:hidden}
+  @media(min-width:640px){.panes{flex-direction:row}}
+  .pane{display:flex;flex-direction:column;height:50%}
+  @media(min-width:640px){.pane{height:100%;width:50%}}
+  .pane.src{border-bottom:1px solid var(--line)}
+  @media(min-width:640px){.pane.src{border-bottom:none;border-right:1px solid var(--line)}}
+  .pane-label{padding:8px 16px;border-bottom:1px solid rgba(120,50,10,.2);background:#070504;
+    font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.25em;color:#9a4c18}
+  .pane textarea{flex:1;resize:none;background:#050403;border:none;outline:none;padding:14px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.6;color:rgba(255,220,190,.88);caret-color:var(--amber)}
+  .pane iframe{width:100%;flex:1;border:none;background:#fff}
+
+  /* options tabs */
+  .opt-tabs{display:flex;flex-wrap:wrap;gap:7px;padding:10px 14px;border-bottom:1px solid var(--line);background:rgba(0,0,0,.35);flex-shrink:0}
+  .opt-tab{border:1px solid rgba(180,80,20,.4);background:transparent;color:#ffd2a8;cursor:pointer;
+    border-radius:999px;padding:6px 13px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.08em}
+  .opt-tab.active{border-color:transparent;color:#000;background:linear-gradient(to bottom right,var(--amber),#b54200);box-shadow:0 0 18px -4px rgba(255,120,20,.8)}
+  .opt-body{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+  .opt-card-sec{border:1px solid rgba(120,50,10,.45);background:rgba(255,255,255,.025);border-radius:16px;padding:15px}
+  .opt-sec-title{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.18em;color:var(--amber);margin-bottom:10px}
+  .opt-lbl{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#b87038;margin-bottom:5px}
+  .opt-input,.opt-textarea{width:100%;border:1px solid rgba(120,50,10,.45);background:rgba(0,0,0,.55);color:#fff;
+    border-radius:10px;padding:9px 11px;font-size:13px;outline:none}
+  .opt-input:focus,.opt-textarea:focus{border-color:rgba(255,140,30,.7)}
+  .opt-textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;color:rgba(255,224,195,.88);resize:vertical}
+  .opt-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--line);background:rgba(0,0,0,.35);flex-shrink:0}
+
+  /* providers */
+  .prov{border:1px solid rgba(120,50,10,.4);background:rgba(255,255,255,.02);border-radius:14px;padding:13px;margin-bottom:10px}
+  .prov-top{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .prov-id{font-size:12px;font-weight:800;color:#ffd2a8}
+  .prov-prov{font-size:10px;font-weight:800;text-transform:uppercase;color:#7dd3fc}
+  .prov-toggle{margin-left:auto;border-radius:999px;padding:4px 10px;font-size:9px;font-weight:800;text-transform:uppercase;cursor:pointer;border:1px solid}
+  .prov-toggle.on{color:#6ee7b7;background:rgba(16,185,129,.15);border-color:rgba(16,185,129,.35)}
+  .prov-toggle.off{color:#999;background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.15)}
+  .prov-del{background:none;border:none;color:rgba(248,113,113,.8);cursor:pointer;padding:2px;display:flex;align-items:center}
+  .prov-del svg{width:14px;height:14px}
+  .prov-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .prov small{display:block;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:#a05a28;margin:8px 0 4px}
+  .add-prov{width:100%;border:1px dashed rgba(180,80,20,.55);background:rgba(60,25,5,.12);color:#ffd2a8;cursor:pointer;
+    border-radius:14px;padding:11px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em}
+
+  /* independent workspace sync cards */
+  .ws-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+  .ws-sub{font-size:11px;color:rgba(255,205,165,.72);line-height:1.45;margin-bottom:14px}
+  .ws-grid{display:grid;grid-template-columns:1fr;gap:10px}
+  @media(min-width:560px){.ws-grid{grid-template-columns:repeat(3,1fr)}}
+  .ws-card{display:flex;flex-direction:column;justify-content:space-between;gap:10px;
+    border:1px solid rgba(180,80,20,.4);background:rgba(0,0,0,.48);border-radius:14px;padding:13px}
+  .ws-card-title{font-size:12px;font-weight:800;color:#fff2e8}
+  .ws-card-meta{font-size:10px;color:rgba(255,195,145,.68);margin-top:3px}
+  .ws-status{font-size:11px;font-weight:700;margin-top:8px;line-height:1.35;word-break:break-word}
+  .ws-status.idle{color:rgba(255,210,168,.65)}
+  .ws-status.syncing{color:#ffb380}
+  .ws-status.success{color:#6ee7b7}
+  .ws-status.error{color:#f87171}
+  .ws-btn{width:100%;border:1px solid rgba(255,140,30,.48);background:rgba(255,140,30,.12);
+    color:#ffe8d6;border-radius:10px;padding:8px 10px;font-size:10px;font-weight:800;
+    text-transform:uppercase;letter-spacing:.08em;cursor:pointer}
+  .ws-btn:hover:not(:disabled){background:rgba(255,140,30,.24)}
+  .ws-btn:disabled{opacity:.5;cursor:not-allowed}
+
+  /* MK-3 telemetry & WAF cards matching 17838.jpg */
+  .mk-brand{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:800;letter-spacing:.28em;text-transform:uppercase;color:#f59e0b;margin-bottom:2px}
+  .mk-diamond{width:9px;height:9px;background:#fbbf24;transform:rotate(45deg);display:inline-block}
+  .mk-grid{display:grid;grid-template-columns:1fr;gap:10px}
+  @media(min-width:520px){.mk-grid{grid-template-columns:repeat(2,1fr)}}
+  .mk-card{border:1px solid rgba(180,95,20,.4);background:linear-gradient(155deg,#18100a,#0c0704);border-radius:16px;padding:15px 16px}
+  .mk-card-lbl{font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:rgba(200,170,150,.62);margin-bottom:6px}
+  .mk-card-val{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:24px;font-weight:800;letter-spacing:.06em;color:#fff;margin-bottom:4px}
+  .mk-card-sub{font-size:12px;color:#f59e0b}
+  .waf-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+  .waf-item{border:1px solid rgba(180,80,20,.35);background:rgba(0,0,0,.45);border-radius:12px;padding:10px 12px;font-size:12px}
+  .waf-item-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:4px}
+  .waf-badge{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;padding:2px 7px;border-radius:999px;border:1px solid}
+  .waf-badge.block{color:#fca5a5;border-color:rgba(248,113,113,.4);background:rgba(127,29,29,.28)}
+  .waf-badge.challenge{color:#fcd34d;border-color:rgba(251,191,36,.4);background:rgba(120,53,15,.28)}
+  .waf-badge.log{color:#93c5fd;border-color:rgba(96,165,250,.4);background:rgba(30,58,138,.28)}
+  .waf-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#ffd2a8;word-break:break-all}
+
+  /* Antigravity chain list */
+  .ag-grid{display:grid;grid-template-columns:1fr;gap:8px}
+  @media(min-width:540px){.ag-grid{grid-template-columns:repeat(2,1fr)}}
+  .ag-skill{border:1px solid rgba(180,80,20,.35);background:rgba(0,0,0,.42);border-radius:12px;padding:11px 12px}
+  .ag-skill-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:800;color:#ffb380}
+  .ag-skill-desc{font-size:11px;color:rgba(255,215,180,.72);margin-top:4px;line-height:1.4}
+  .chain-row{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,.025);font-size:12px;margin-bottom:5px}
+  .chain-num{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;font-weight:800;color:var(--amber);min-width:20px}
+  .chain-target{margin-left:auto;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#d6a982}
+
+  /* gender + voice rows */
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+  .seg button{border:1px solid rgba(120,50,10,.4);background:rgba(0,0,0,.4);color:rgba(255,180,120,.65);cursor:pointer;
+    border-radius:10px;padding:9px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+  .seg button.sel{border-color:rgba(255,140,30,.65);background:rgba(255,140,30,.18);color:#ffd2a8}
+  .voice-row{display:flex;gap:8px;align-items:stretch;margin-bottom:14px}
+  .voice-row select{flex:1}
+  .voice-btn{display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,140,30,.35);
+    background:rgba(255,140,30,.12);color:#ffc89a;border-radius:10px;padding:0 14px;cursor:pointer}
+  .voice-btn svg{width:18px;height:18px}
+
+  /* toast */
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);z-index:260;
+    background:rgba(24,13,6,.96);border:1px solid rgba(255,140,30,.55);color:#ffe8d6;
+    padding:9px 16px;border-radius:999px;font-size:12px;font-weight:700;opacity:0;pointer-events:none;
+    transition:opacity .2s,transform .2s;box-shadow:0 8px 28px -8px rgba(255,120,20,.65)}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* landing screen matching 17535.jpg */
+  #landing{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;background:#0a0604;overflow:hidden}
+  #landing.hidden{display:none}
+  .land-stage{position:relative;z-index:10;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 28px}
+  .land-inf{font-family:Georgia,"Times New Roman",serif;font-size:clamp(2.5rem,11vw,4.2rem);font-weight:700;letter-spacing:.14em;color:#fff;
+    text-shadow:0 0 38px rgba(255,120,20,.45)}
+  .land-div{margin-top:20px;height:1px;width:min(300px,72vw);background:linear-gradient(to right,transparent,rgba(245,158,11,.85),transparent);box-shadow:0 0 18px 2px rgba(255,120,20,.5)}
+  .land-sub{margin-top:16px;font-size:clamp(11px,3vw,13px);font-weight:500;letter-spacing:.52em;color:rgba(210,145,85,.82);text-transform:uppercase}
+  .land-start{margin-top:56px;width:100%;max-width:340px;border:1px solid rgba(255,140,30,.75);background:rgba(60,25,5,.18);
+    color:#ffe8d6;border-radius:999px;padding:17px 30px;font-size:13px;font-weight:700;letter-spacing:.38em;cursor:pointer;
+    box-shadow:0 0 40px -8px rgba(255,120,20,.7);transition:transform .15s,background .15s}
+  .land-start:hover{background:rgba(255,140,30,.2)}
+  .land-start:active{transform:scale(.97)}
+
+  /* rising fire sparks */
+  .sparks{position:absolute;inset:0;z-index:5;overflow:hidden;pointer-events:none}
+  .spark{position:absolute;bottom:-12px;border-radius:50%;opacity:0;will-change:transform,opacity;
+    background:radial-gradient(circle,rgba(255,225,170,1) 0%,rgba(255,150,40,.95) 45%,rgba(255,90,10,.4) 100%);
+    box-shadow:0 0 6px 1px rgba(255,140,40,.8);
+    animation:eternaSpark var(--dur) ease-out var(--delay) infinite}
+  @keyframes eternaSpark{
+    0%{transform:translate(0,0) scale(1);opacity:0}
+    12%{opacity:1}
+    70%{opacity:.55}
+    100%{transform:translate(var(--drift),var(--rise)) scale(.4);opacity:0}
+  }
+
+  .wave{display:inline-flex;align-items:flex-end;gap:2px;height:14px;margin-left:8px;vertical-align:middle}
+  .wave i{width:2px;height:100%;border-radius:2px;background:linear-gradient(to top,#b54200,#ff9a3c);
+    transform-origin:bottom;animation:eternaWave .9s ease-in-out infinite}
+  .wave i:nth-child(2){animation-delay:.12s}
+  .wave i:nth-child(3){animation-delay:.24s}
+  .wave i:nth-child(4){animation-delay:.36s}
+  .wave i:nth-child(5){animation-delay:.48s}
+  @keyframes eternaWave{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+  .speak-lbl{font-size:9px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,140,30,.85);margin-left:6px;vertical-align:middle}
+</style>
+</head>
+<body>
+
+<!-- Landing screen (17535.jpg aesthetic) -->
+<div id="landing">
+  <div class="backdrop">
+    <div class="glow-core"></div><div class="glow-bottom"></div><div class="dust"></div><div class="veil"></div>
+  </div>
+  <div class="sparks" id="sparks"></div>
+  <div class="land-stage">
+    <div class="land-inf">INFINITY</div>
+    <div class="land-div"></div>
+    <p class="land-sub">Prometheus Project</p>
+    <button class="land-start" onclick="enterHost()">НАЧАТЬ</button>
+  </div>
+</div>
+
+<div class="app">
+  <div class="backdrop">
+    <div class="glow-core"></div><div class="glow-bottom"></div><div class="dust"></div><div class="veil"></div>
+  </div>
+
+  <div class="scrim" id="scrim" onclick="toggleSidebar(false)"></div>
+  <aside id="sidebar">
+    <div class="aside-head">
+      <h2>Files</h2>
+      <button class="icon-btn" onclick="toggleSidebar(false)" aria-label="Закрыть меню">✕</button>
+    </div>
+    <div class="actions">
+      <button class="act" onclick="openInlineCreate('file')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+        <span>Файл</span>
+      </button>
+      <button class="act" onclick="openInlineCreate('folder')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+        <span>Папка</span>
+      </button>
+      <button class="act" onclick="document.getElementById('uploader').click()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Загруз.</span>
+      </button>
+    </div>
+    <div class="inline-create" id="inline-create">
+      <label class="opt-lbl" id="inline-create-lbl" style="margin-bottom:2px">Новый файл</label>
+      <input class="opt-input" id="inline-create-input" placeholder="src/components/Card.jsx" onkeydown="if(event.key==='Enter')submitInlineCreate()" />
+      <div class="inline-create-row">
+        <button class="btn-reject" style="flex:1;padding:6px 10px" onclick="closeInlineCreate()">Отмена</button>
+        <button class="btn-approve" style="flex:1;padding:6px 10px" onclick="submitInlineCreate()">Создать</button>
+      </div>
+    </div>
+    <input type="file" id="uploader" multiple style="display:none" onchange="uploadFiles(this)" />
+    <div class="tree-wrap" id="tree"></div>
+    <div class="aside-foot"><p>Prometheus · Infinity OS</p></div>
+  </aside>
+
+  <section class="main">
+    <header>
+      <button class="icon-btn" onclick="toggleSidebar(true)" aria-label="Открыть файлы">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+      </button>
+      <div class="title"><h1>Этерна</h1><p>Prometheus · МК-3</p></div>
+      <div style="display:flex;align-items:center;gap:2px">
+        <button class="icon-btn" onclick="openTelemetry()" title="Телеметрия и WAF" aria-label="Телеметрия и WAF">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="19" height="19"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1Z"/><path d="m9 12 2 2 4-4"/></svg>
+        </button>
+        <button class="icon-btn" id="tts-btn" onclick="toggleTts()" aria-label="Озвучка" title="Озвучка">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="19" height="19"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+        <button class="icon-btn" onclick="openOptions('workspace')" title="Workspace Sync" aria-label="Workspace Sync">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="19" height="19"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+        </button>
+        <button class="icon-btn" onclick="openOptions('agent')" aria-label="Опции" title="Опции">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="19" height="19"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="skills">
+      <div class="skills-row" id="skills"></div>
+    </div>
+
+    <div class="messages" id="messages"></div>
+
+    <button class="fab-term" onclick="openTelemetry()" title="Панель ПРОМЕТЕЙ / МК-3 и WAF" aria-label="Открыть терминал МК-3">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+    </button>
+
+    <div class="dock">
+      <div class="toolrow" id="toolrow"></div>
+      <div class="dock-inner">
+        <input id="input" placeholder="Команда для хоста…" onkeydown="if(event.key==='Enter')sendMessage()" />
+        <button class="run" onclick="sendMessage()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          Run
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Code Editor Modal -->
+  <div class="modal" id="modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg> <span id="editor-name"></span></span>
+        <div class="modal-actions">
+          <button class="save-btn" onclick="saveEditorFile()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Save</button>
+          <button class="icon-btn" onclick="closeEditor()">✕</button>
+        </div>
+      </div>
+      <div class="panes">
+        <div class="pane src">
+          <div class="pane-label">Source</div>
+          <textarea id="code" spellcheck="false" oninput="renderPreview()"></textarea>
+        </div>
+        <div class="pane">
+          <div class="pane-label">Live Preview</div>
+          <iframe id="preview" sandbox="allow-scripts" title="Live Preview"></iframe>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MK-3 Telemetry & WAF Rules Modal (17838.jpg + FastAPI WAF Router) -->
+  <div class="modal" id="telemetry-modal">
+    <div class="modal-card opt-card">
+      <div class="modal-head">
+        <div>
+          <div class="mk-brand"><span class="mk-diamond"></span> Infinity Nation</div>
+          <div style="font-family:ui-monospace,monospace;font-size:15px;font-weight:800;letter-spacing:.12em;color:#fff">ПРОМЕТЕЙ / МК-3</div>
+        </div>
+        <button class="icon-btn" onclick="closeTelemetry()">✕</button>
+      </div>
+      <div class="opt-body">
+        <div class="mk-grid">
+          <div class="mk-card">
+            <div class="mk-card-lbl">Статус режима</div>
+            <div class="mk-card-val">LOCKDOWN</div>
+            <div class="mk-card-sub">Янтарный контур</div>
+          </div>
+          <div class="mk-card">
+            <div class="mk-card-lbl">Телеметрия</div>
+            <div class="mk-card-val">14 УЗЛОВ</div>
+            <div class="mk-card-sub">Без критических сбоев</div>
+          </div>
+          <div class="mk-card">
+            <div class="mk-card-lbl">Синхронизация</div>
+            <div class="mk-card-val">97.7%</div>
+            <div class="mk-card-sub">Ядро стабильно</div>
+          </div>
+          <div class="mk-card">
+            <div class="mk-card-lbl">Командный канал</div>
+            <div class="mk-card-val">ONLINE</div>
+            <div class="mk-card-sub">Ответ &lt; 500мс</div>
+          </div>
+        </div>
+
+        <div class="opt-card-sec">
+          <div class="opt-sec-title">Генератор правил WAF · Sentinel (/api/v1/waf)</div>
+          <p class="ws-sub" style="margin-bottom:10px">
+            Совместимо со схемой <code>FastAPI WAF Rules &amp; Firestore Router</code>. Правила сохраняются локально в превью и готовы к экспорту JSON для вашего FastAPI-бэкенда с <code>GOOGLE_APPLICATION_CREDENTIALS</code>.
+          </p>
+          <div class="prov-grid" style="margin-bottom:10px">
+            <div>
+              <label class="opt-lbl">Путь (target_path)</label>
+              <input id="waf-path" class="opt-input" value="/api/v1/auth" placeholder="/api/v1/..." />
+            </div>
+            <div>
+              <label class="opt-lbl">Категория угрозы</label>
+              <select id="waf-cat" class="opt-input">
+                <option value="sqli">sqli</option>
+                <option value="xss">xss</option>
+                <option value="prompt_injection">prompt_injection</option>
+                <option value="rate_limit">rate_limit</option>
+                <option value="bot_scan">bot_scan</option>
+              </select>
+            </div>
+          </div>
+          <div class="prov-grid" style="margin-bottom:10px">
+            <div>
+              <label class="opt-lbl">Действие (action)</label>
+              <select id="waf-action" class="opt-input">
+                <option value="block">block</option>
+                <option value="challenge">challenge</option>
+                <option value="log">log</option>
+              </select>
+            </div>
+            <div>
+              <label class="opt-lbl">Описание (необязательно)</label>
+              <input id="waf-desc" class="opt-input" placeholder="Защита эндпоинта" />
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+            <button class="btn-approve" onclick="generateWafRule()">+ Создать правило WAF</button>
+            <button class="save-btn" onclick="copyWafJson()">Копировать JSON</button>
+          </div>
+          <div id="waf-error" style="font-size:11px;color:#f87171;min-height:14px"></div>
+          <div class="waf-list" id="waf-list"></div>
+        </div>
+      </div>
+      <div class="opt-foot">
+        <button class="btn-reject" onclick="closeTelemetry()">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Options Modal -->
+  <div class="modal" id="opt-modal">
+    <div class="modal-card opt-card">
+      <div class="modal-head">
+        <span class="name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Опции</span>
+        <button class="icon-btn" onclick="closeOptions()">✕</button>
+      </div>
+      <div class="opt-tabs">
+        <button id="tab-agent" class="opt-tab active" onclick="setOptTab('agent')">Агент</button>
+        <button id="tab-prov" class="opt-tab" onclick="setOptTab('providers')">API · Ротация</button>
+        <button id="tab-ws" class="opt-tab" onclick="setOptTab('workspace')">Workspace · Sync</button>
+        <button id="tab-ag" class="opt-tab" onclick="setOptTab('antigravity')">Antigravity · MCP</button>
+      </div>
+      <div class="opt-body">
+        <!-- Agent Tab -->
+        <div id="pane-agent">
+          <div class="opt-card-sec">
+            <div class="opt-sec-title">Редактор агента</div>
+            <label class="opt-lbl">Имя агента</label>
+            <input id="ag-name" class="opt-input" style="margin-bottom:14px" />
+
+            <label class="opt-lbl">Пол</label>
+            <div class="seg" id="ag-gender">
+              <button data-g="female" onclick="setGender('female')">Женский</button>
+              <button data-g="male" onclick="setGender('male')">Мужской</button>
+              <button data-g="neutral" onclick="setGender('neutral')">Нейтр.</button>
+            </div>
+
+            <label class="opt-lbl">Голос (Gemini TTS)</label>
+            <div class="voice-row">
+              <select id="ag-voice" class="opt-input"></select>
+              <button class="voice-btn" title="Прослушать" onclick="previewVoice()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
+            </div>
+
+            <label class="opt-lbl">Системный промт (System Prompt)</label>
+            <textarea id="ag-sys" class="opt-textarea" rows="6"></textarea>
+          </div>
+          <div class="opt-card-sec">
+            <div class="opt-sec-title">Параметры модели</div>
+            <label class="opt-lbl">Базовая модель</label>
+            <select id="ag-model" class="opt-input">
+              <option>gemini-pro-1</option><option>openai-gpt4</option>
+              <option>anthropic-claude</option><option>local_inf</option>
+            </select>
+            <label class="opt-lbl" style="margin-top:14px;display:flex;justify-content:space-between">
+              <span>Температура</span><span id="ag-temp-val" style="color:#ffb380">0.70</span>
+            </label>
+            <input id="ag-temp" type="range" min="0" max="1" step="0.05" value="0.7" oninput="document.getElementById('ag-temp-val').textContent=parseFloat(this.value).toFixed(2)" style="width:100%;accent-color:#ff8c1e" />
+          </div>
+        </div>
+
+        <!-- Providers Tab -->
+        <div id="pane-prov" style="display:none">
+          <p class="ws-sub">
+            Каналы сортируются по приоритету (меньше = выше). При сбое ApiRotator переключается на следующий активный канал.
+          </p>
+          <div id="prov-list"></div>
+          <button class="add-prov" onclick="addProvider()">＋ Добавить канал</button>
+        </div>
+
+        <!-- Independent Workspace Sync Tab -->
+        <div id="pane-ws" style="display:none">
+          <div class="opt-card-sec">
+            <div class="ws-head">
+              <div class="opt-sec-title" style="margin-bottom:0">Изолированная синхронизация Workspace</div>
+              <button class="btn-approve" id="ws-sync-all-btn" onclick="syncAllWorkspace()">Синхронизировать всё</button>
+            </div>
+            <p class="ws-sub">
+              Каждый сервис запускается независимо через <code>Promise.allSettled</code>. Ошибка или отсутствие обработчика Google Keep не блокирует Google Drive и Google Docs. Подключите реальные функции в <code>window.__eternaWorkspaceSyncHandlers</code>.
+            </p>
+            <div class="ws-grid">
+              <div class="ws-card">
+                <div>
+                  <div class="ws-card-title">Google Drive</div>
+                  <div class="ws-card-meta">Файлы · Артефакты · Бэкапы</div>
+                  <div class="ws-status idle" id="ws-status-drive">Ожидание</div>
+                </div>
+                <button class="ws-btn" id="ws-btn-drive" onclick="syncWorkspaceService('drive')">Синхронизировать Drive</button>
+              </div>
+              <div class="ws-card">
+                <div>
+                  <div class="ws-card-title">Google Docs</div>
+                  <div class="ws-card-meta">Спецификации · Документы</div>
+                  <div class="ws-status idle" id="ws-status-docs">Ожидание</div>
+                </div>
+                <button class="ws-btn" id="ws-btn-docs" onclick="syncWorkspaceService('docs')">Синхронизировать Docs</button>
+              </div>
+              <div class="ws-card">
+                <div>
+                  <div class="ws-card-title">Google Keep</div>
+                  <div class="ws-card-meta">Заметки · Чек-листы (изолирован)</div>
+                  <div class="ws-status idle" id="ws-status-keep">Ожидание</div>
+                </div>
+                <button class="ws-btn" id="ws-btn-keep" onclick="syncWorkspaceService('keep')">Синхронизировать Keep</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Antigravity · MCP Tab -->
+        <div id="pane-ag" style="display:none">
+          <div class="opt-card-sec">
+            <div class="ws-head">
+              <div class="opt-sec-title" style="margin-bottom:0">Antigravity Adapter · PRM-Lab</div>
+              <button class="btn-approve" onclick="launchProductionChain()">Запустить цепочку</button>
+            </div>
+            <p class="ws-sub">
+              Внешняя инженерная среда (<code>.agents/skills/</code>), подключённая через read-only MCP Gateway и контролируемая Sentinel. Источником истины для навыков остаётся <code>packages/infinity-skills/</code>.
+            </p>
+            <div class="ag-grid">
+              <div class="ag-skill">
+                <div class="ag-skill-name">prm-ui-architect/SKILL.md</div>
+                <div class="ag-skill-desc">Проектирование адаптивного интерфейса в стиле Янтарный контур.</div>
+              </div>
+              <div class="ag-skill">
+                <div class="ag-skill-name">prm-code-engineer/SKILL.md</div>
+                <div class="ag-skill-desc">Генерация и рефакторинг модулей без секретов в Git/SKILL.md.</div>
+              </div>
+              <div class="ag-skill">
+                <div class="ag-skill-name">prm-security-audit/SKILL.md</div>
+                <div class="ag-skill-desc">Проверка GID, tenant isolation, HTTPS/443 и правил WAF.</div>
+              </div>
+              <div class="ag-skill">
+                <div class="ag-skill-name">prm-otk/SKILL.md</div>
+                <div class="ag-skill-desc">Финальная приёмка качества и трассировка артефактов.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="opt-card-sec">
+            <div class="opt-sec-title">@PRM-UI-Production-Chain</div>
+            <div class="chain-row"><span class="chain-num">01</span><span>Source Research</span><span class="chain-target">Antigravity</span></div>
+            <div class="chain-row"><span class="chain-num">02</span><span>Idea Blueprint</span><span class="chain-target">Infinity</span></div>
+            <div class="chain-row"><span class="chain-num">03</span><span>UI Architect</span><span class="chain-target">Antigravity</span></div>
+            <div class="chain-row"><span class="chain-num">04</span><span>Code Engineer</span><span class="chain-target">Antigravity</span></div>
+            <div class="chain-row"><span class="chain-num">05</span><span>Security Audit</span><span class="chain-target">Sentinel</span></div>
+            <div class="chain-row"><span class="chain-num">06</span><span>OTK Verification</span><span class="chain-target">Prometheus</span></div>
+            <div class="chain-row"><span class="chain-num">07</span><span>Release Approval</span><span class="chain-target">Human-in-the-Loop</span></div>
+          </div>
+
+          <div class="opt-card-sec">
+            <div class="ws-head">
+              <div class="opt-sec-title" style="margin-bottom:0">AGENTS.md (правила контура)</div>
+              <button class="save-btn" onclick="copyAgentsMd()">Копировать AGENTS.md</button>
+            </div>
+            <textarea id="agents-md-box" class="opt-textarea" rows="7" readonly># PROMETHEUS × ANTIGRAVITY RULES
+- Antigravity is an External Engineering Adapter, NOT the source of truth for GID or permissions.
+- All tool calls pass through MCP Gateway with server-side Sentinel validation (read-only by default).
+- Never store API keys or secrets inside SKILL.md, Git, or user instructions.
+- DelaySkills must re-verify authorization upon resume.
+- Production releases require explicit Human-in-the-Loop approval after OTK verification.</textarea>
+          </div>
+        </div>
+      </div>
+      <div class="opt-foot">
+        <button class="btn-reject" onclick="closeOptions()">Закрыть</button>
+        <button class="btn-approve" onclick="saveOptions()">💾 Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+  const ICONS = {
+    brain:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5a3 3 0 1 0-5.997.142 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.142 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/></svg>',
+    shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1Z"/><path d="m9 12 2 2 4-4"/></svg>',
+    zap:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+    terminal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>'
+  };
+  const SKILLS = [['Core Analysis','brain'],['Sys-Healing','shield'],['Neural-Sync','zap'],['Remote Debug','terminal']];
+  document.getElementById('skills').innerHTML = SKILLS.map(([n,i]) =>
+    `<div class="chip" onclick="triggerSkillChip('${n}')">${ICONS[i]}<span>${n}</span></div>`
+  ).join('');
+
+  const SVG = {
+    branch:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>',
+    corner:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></svg>',
+    list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><line x1="13" y1="6" x2="21" y2="6"/><line x1="13" y1="12" x2="21" y2="12"/><line x1="13" y1="18" x2="21" y2="18"/></svg>',
+    check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>',
+    ban:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/></svg>',
+    spin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>',
+    folderPlus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>',
+    filePlus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>',
+    fileCode:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>',
+    folder:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+    boxes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/><path d="m17 16.5-5-3"/><path d="M12 8 7.26 5.15a2 2 0 0 0-2.06 0l-3 1.8A2 2 0 0 0 2 8.69"/></svg>'
+  };
+  const ACT_ICON = {analyze:ICONS.brain,'create-folder':SVG.folderPlus,'create-file':SVG.filePlus,'edit-file':SVG.fileCode,verify:ICONS.shield};
+
+  const uid = () => Math.random().toString(36).slice(2,9);
+  const sleep = ms => new Promise(r => setTimeout(r,ms));
+  const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  let agentBusy = false;
+  let toastTimer = null;
+
+  function showToast(msg){
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+  }
+
+  function copyText(text, okMsg){
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(() => showToast(okMsg)).catch(() => fallbackCopy(text, okMsg));
+    } else {
+      fallbackCopy(text, okMsg);
+    }
+  }
+  function fallbackCopy(text, okMsg){
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try{ document.execCommand('copy'); showToast(okMsg); }
+    catch(e){ showToast('Не удалось скопировать'); }
+    document.body.removeChild(ta);
+  }
+
+  /* ---------- localStorage helpers ---------- */
+  const SKEY = 'eterna-preview-v2';
+  function loadLS(k, f){ try{ const r = localStorage.getItem(SKEY + ':' + k); return r ? JSON.parse(r) : f; }catch(e){ return f; } }
+  function saveLS(k, v){ try{ localStorage.setItem(SKEY + ':' + k, JSON.stringify(v)); }catch(e){} }
+
+  /* ---------- project file tree ---------- */
+  let tree = loadLS('tree', [
+    {id:uid(), name:'src', type:'folder', children:[
+      {id:uid(), name:'ChatInterface.jsx', type:'file'},
+      {id:uid(), name:'App.jsx', type:'file'}
+    ]},
+    {id:uid(), name:'integrations', type:'folder', children:[
+      {id:uid(), name:'antigravity', type:'folder', children:[
+        {id:uid(), name:'AGENTS.md', type:'file'}
+      ]}
+    ]}
+  ]);
+  let fileContents = loadLS('fileContents', {});
+  let activeFile = '';
+
+  function addToTree(nodes, parts, node){
+    if(parts.length === 0){
+      if(nodes.some(n => n.name === node.name && n.type === node.type)) return nodes;
+      return [...nodes, node];
+    }
+    const [head, ...rest] = parts;
+    let found = false;
+    const next = nodes.map(n => {
+      if(n.type === 'folder' && n.name === head){
+        found = true;
+        return {...n, children: addToTree(n.children || [], rest, node)};
+      }
+      return n;
+    });
+    if(!found) next.push({id:uid(), name:head, type:'folder', children: addToTree([], rest, node)});
+    return next;
+  }
+  function ensurePath(nodes, full, type){
+    const parts = full.split('/').filter(Boolean);
+    const name = parts.pop();
+    if(!name) return nodes;
+    const node = type === 'folder' ? {id:uid(), name, type:'folder', children:[]} : {id:uid(), name, type:'file'};
+    return addToTree(nodes, parts, node);
+  }
+  function renderTree(nodes){
+    return nodes.map(n => n.type === 'folder'
+      ? `<div><div class="folder">${SVG.folder} ${esc(n.name)}</div><div class="tree-children">${renderTree(n.children || [])}</div></div>`
+      : `<button class="file" onclick="openEditor('${esc(n.name)}')">${SVG.fileCode} ${esc(n.name)}</button>`
+    ).join('');
+  }
+  function drawTree(){
+    document.getElementById('tree').innerHTML = renderTree(tree);
+    saveLS('tree', tree);
+  }
+  drawTree();
+
+  /* ---------- inline create in sidebar (no prompt()) ---------- */
+  let createMode = 'file';
+  function openInlineCreate(mode){
+    createMode = mode;
+    const box = document.getElementById('inline-create');
+    const lbl = document.getElementById('inline-create-lbl');
+    const inp = document.getElementById('inline-create-input');
+    lbl.textContent = mode === 'file' ? 'Путь нового файла' : 'Путь новой папки';
+    inp.placeholder = mode === 'file' ? 'src/components/Card.jsx' : 'src/utils';
+    inp.value = '';
+    box.classList.add('open');
+    inp.focus();
+  }
+  function closeInlineCreate(){ document.getElementById('inline-create').classList.remove('open'); }
+  function submitInlineCreate(){
+    const raw = document.getElementById('inline-create-input').value.trim().replace(/\/$/,'');
+    if(!raw) return;
+    tree = ensurePath(tree, raw, createMode);
+    drawTree();
+    closeInlineCreate();
+    pushBot(createMode === 'file' ? '📄 Создан файл: ' + raw : '📁 Создана папка: ' + raw);
+  }
+  function uploadFiles(inp){
+    const files = Array.from(inp.files || []);
+    if(!files.length) return;
+    files.forEach(f => { tree = ensurePath(tree, 'src/uploads/' + f.name, 'file'); });
+    drawTree();
+    pushBot('⬆️ Загружено файлов: ' + files.length + ' → src/uploads/');
+    inp.value = '';
+  }
+
+  /* ---------- agent state & TTS ---------- */
+  let agent = Object.assign({
+    name:'Этерна',
+    gender:'female',
+    voice:'Kore',
+    systemPrompt:'Ты — Этерна, автономный инженерный агент проекта Prometheus Infinity OS. Работай через Sentinel и MCP Gateway.',
+    model:'gemini-pro-1',
+    temperature:0.7
+  }, loadLS('agent', {}));
+  const GEMINI_VOICES = ['Zephyr','Puck','Charon','Kore','Fenrir','Aoede','Leda','Orus','Callirrhoe','Autonoe','Enceladus','Iapetus'];
+  let providers = loadLS('providers', [
+    {id:'gemini-pro-1', provider:'gemini', apiKey:'', endpoint:'https://api.gemini.com/...', priority:0, isActive:true},
+    {id:'openai-gpt4', provider:'openai', apiKey:'', endpoint:'https://api.openai.com/...', priority:1, isActive:true}
+  ]);
+  const PROV_LABEL = {gemini:'Gemini', openai:'OpenAI', anthropic:'Anthropic', local_inf:'Local Inf'};
+
+  let messages = loadLS('messages', [
+    {id:1, text:'Система инициализирована. Контур ПРОМЕТЕЙ / МК-3 и Antigravity Adapter готовы к работе.', sender:'bot'}
+  ]);
+  let ttsEnabled = loadLS('tts', true);
+  let speakingId = null;
+
+  function pickVoice(){
+    const vs = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+    const ru = vs.filter(v => /ru/i.test(v.lang));
+    const pool = ru.length ? ru : vs;
+    const fem = /(female|женск|Milena|Katya|Alena|Google русский)/i;
+    const mal = /(male|мужск|Yuri|Pavel)/i;
+    return pool.find(v => agent.gender === 'male' ? mal.test(v.name) : fem.test(v.name)) || pool[0];
+  }
+  function speak(text, id){
+    if(!ttsEnabled || !text || !window.speechSynthesis) return;
+    try{
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const v = pickVoice();
+      if(v){ u.voice = v; u.lang = v.lang; } else u.lang = 'ru-RU';
+      u.pitch = agent.gender === 'male' ? 0.9 : agent.gender === 'female' ? 1.1 : 1;
+      u.onstart = () => { speakingId = id || null; renderMessages(); };
+      u.onend = u.onerror = () => { if(speakingId === (id || null)){ speakingId = null; renderMessages(); } };
+      window.speechSynthesis.speak(u);
+    }catch(e){}
+  }
+  if(window.speechSynthesis){ window.speechSynthesis.onvoiceschanged = () => {}; }
+  function toggleTts(){
+    ttsEnabled = !ttsEnabled;
+    saveLS('tts', ttsEnabled);
+    if(!ttsEnabled && window.speechSynthesis){ window.speechSynthesis.cancel(); speakingId = null; renderMessages(); }
+    document.getElementById('tts-btn').style.color = ttsEnabled ? 'var(--amber)' : '#777';
+  }
+  function speakBubble(id){
+    const m = messages.find(x => String(x.id) === String(id));
+    if(!m || m.sender !== 'bot' || !m.text) return;
+    if(speakingId === m.id){
+      if(window.speechSynthesis) window.speechSynthesis.cancel();
+      speakingId = null;
+      renderMessages();
+      return;
+    }
+    const old = ttsEnabled; ttsEnabled = true; speak(m.text, m.id); ttsEnabled = old;
+  }
+  function previewVoice(){
+    const old = ttsEnabled; ttsEnabled = true;
+    const name = document.getElementById('ag-name').value || agent.name;
+    const voice = document.getElementById('ag-voice').value || agent.voice;
+    speak('Приветствую. Я — ' + name + '. Голос ' + voice + ' активен.');
+    ttsEnabled = old;
+  }
+
+  /* ---------- recursive plan engine ---------- */
+  const guessExt = p => {
+    p = p.toLowerCase();
+    if(p.includes('style') || p.includes('css') || p.includes('тем')) return 'css';
+    if(p.includes('api') || p.includes('server') || p.includes('waf')) return 'py';
+    if(p.includes('config') || p.includes('mcp')) return 'json';
+    if(p.includes('doc') || p.includes('readme') || p.includes('skill')) return 'md';
+    return 'jsx';
+  };
+  const slug = p => {
+    const s = p.trim().split(/\s+/).slice(0,2).join('-').replace(/[^a-zA-Zа-яА-Я0-9-]/g,'') || 'Module';
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  };
+  function buildPlan(prompt, depth){
+    const ext = guessExt(prompt), base = slug(prompt);
+    const tiers = [
+      {title:`Анализ задачи: «${prompt}»`, steps:[
+        {action:'analyze', label:'Декомпозиция запроса и аудит /src'},
+        {action:'create-folder', target:'src/generated', label:'Создать модульную папку src/generated'},
+        {action:'create-file', target:`src/generated/${base}.${ext}`, label:`Сгенерировать ${base}.${ext}`}
+      ]},
+      {title:`Интеграция модуля ${base}`, steps:[
+        {action:'edit-file', target:'src/App.jsx', label:`Подключить ${base} в App.jsx`},
+        {action:'create-file', target:`src/generated/${base}.test.${ext}`, label:`Добавить тест ${base}.test.${ext}`}
+      ]},
+      {title:'Проверка Sentinel и ОТК', steps:[
+        {action:'verify', label:'Запустить Security Audit (Sentinel) и OTK'},
+        {action:'edit-file', target:`src/generated/${base}.${ext}`, label:`Зафиксировать ${base}.${ext}`}
+      ]}
+    ];
+    const tier = tiers[Math.min(depth, tiers.length - 1)];
+    return {
+      id:uid(), type:'plan', sender:'bot', depth, prompt, title:tier.title,
+      steps:tier.steps.map(s => ({...s, id:uid(), status:'queued'})),
+      status:'pending', hasNext:depth < tiers.length - 1
+    };
+  }
+
+  function planHTML(m){
+    const badge = ['CORE','INTEGRATE','SENTINEL/OTK'][Math.min(m.depth,2)];
+    const steps = m.steps.map(s => {
+      const icon = ACT_ICON[s.action] || SVG.list;
+      const tail = s.status === 'running' ? `<span style="margin-left:auto;color:#ff9a3c" class="spin">${SVG.spin}</span>`
+        : s.status === 'done' ? `<span style="margin-left:auto;color:#34d399">${SVG.check}</span>` : '';
+      return `<li class="step ${s.status}"><span class="dot"></span>${icon}<span>${esc(s.label)}</span>${tail}</li>`;
+    }).join('');
+    let foot;
+    if(m.status === 'pending'){
+      foot = `<div class="plate-foot"><span class="hint">Human-in-the-Loop</span>
+        <button class="btn-reject" onclick="rejectPlan('${m.id}')">${SVG.ban} Отклонить</button>
+        <button class="btn-approve" onclick="approvePlan('${m.id}')">${SVG.check} Утвердить</button></div>`;
+    } else if(m.status === 'running'){
+      foot = `<div class="plate-foot"><span class="status run spin">${SVG.spin} Исполнение…</span></div>`;
+    } else if(m.status === 'rejected'){
+      foot = `<div class="plate-foot"><span class="status bad">${SVG.ban} Отклонено пользователем</span></div>`;
+    } else {
+      foot = `<div class="plate-foot"><span class="status ok">${SVG.check} Выполнено и отражено в /src</span></div>`;
+    }
+    return `<div class="row bot"><div class="plate">
+      <div class="plate-head">${SVG.branch}<span class="lbl">Agent Plan</span><span class="tier">${SVG.corner} ${badge} · L${m.depth}</span></div>
+      <div class="plate-title">${SVG.list}<p>${esc(m.title)}</p></div>
+      <ul class="plate-steps">${steps}</ul>${foot}</div></div>`;
+  }
+
+  function bubbleHTML(m){
+    if(m.sender !== 'bot') return `<div class="row user"><div class="bubble user">${esc(m.text)}</div></div>`;
+    const talking = speakingId === m.id;
+    const wave = talking ? `<span class="wave"><i></i><i></i><i></i><i></i><i></i></span><span class="speak-lbl">озвучка…</span>` : '';
+    return `<div class="row bot"><div class="bubble bot${talking?' speaking':''}" onclick="speakBubble('${m.id}')">${esc(m.text)}${wave}</div></div>`;
+  }
+
+  function renderMessages(){
+    const box = document.getElementById('messages');
+    box.innerHTML = messages.map(m => m.type === 'plan' ? planHTML(m) : bubbleHTML(m)).join('');
+    box.scrollTop = box.scrollHeight;
+    saveLS('messages', messages);
+  }
+  const pushBot = t => { const id = uid(); messages.push({id, text:t, sender:'bot'}); renderMessages(); speak(t, id); };
+
+  function triggerSkillChip(name){
+    document.getElementById('input').value = `Запустить навык: ${name}`;
+    document.getElementById('input').focus();
+  }
+  function sendMessage(){
+    const el = document.getElementById('input');
+    const v = el.value.trim();
+    if(!v) return;
+    messages.push({id:uid(), text:v, sender:'user'});
+    el.value = '';
+    renderMessages();
+    setTimeout(() => {
+      pushBot('Сформирован план действий. Проверьте и утвердите для внедрения.');
+      messages.push(buildPlan(v, 0));
+      renderMessages();
+    }, 300);
+  }
+
+  async function approvePlan(id){
+    if(agentBusy) return;
+    agentBusy = true;
+    const plan = messages.find(m => m.id === id);
+    if(!plan){ agentBusy = false; return; }
+    plan.status = 'running';
+    renderMessages();
+    await sleep(120);
+    for(const step of plan.steps){
+      step.status = 'running';
+      renderMessages();
+      await sleep(500);
+      if(step.action === 'create-folder' && step.target){ tree = ensurePath(tree, step.target, 'folder'); drawTree(); }
+      else if(step.action === 'create-file' && step.target){ tree = ensurePath(tree, step.target, 'file'); drawTree(); }
+      step.status = 'done';
+      renderMessages();
+    }
+    plan.status = 'done';
+    renderMessages();
+    pushBot('✅ Этап внедрён в проект и отражён в дереве файлов.');
+    if(plan.hasNext){
+      await sleep(400);
+      pushBot('Перехожу к следующей итерации. Требуется ваше подтверждение.');
+      messages.push(buildPlan(plan.prompt, plan.depth + 1));
+      renderMessages();
+    } else {
+      await sleep(250);
+      pushBot('🏁 Цикл завершён. Проверки Sentinel и OTK пройдены.');
+    }
+    agentBusy = false;
+  }
+  function rejectPlan(id){
+    const plan = messages.find(m => m.id === id);
+    if(!plan) return;
+    plan.status = 'rejected';
+    renderMessages();
+    pushBot('Изменения отклонены. План остановлен.');
+  }
+
+  /* ---------- sidebar & editor ---------- */
+  function toggleSidebar(open){
+    document.getElementById('sidebar').classList.toggle('open', open);
+    document.getElementById('scrim').classList.toggle('open', open);
+  }
+  function openEditor(name){
+    toggleSidebar(false);
+    activeFile = name;
+    document.getElementById('editor-name').textContent = name;
+    const defaultCode = `// Модуль ${name}\n\ndocument.body.innerHTML = \`\n  <div style="color:#ff8c1e;font-family:sans-serif;padding:24px;background:#0a0807;min-height:100vh;">\n    <h2 style="letter-spacing:.12em;margin-bottom:8px;">Prometheus · ${name}</h2>\n    <p style="color:#caa;">Live Preview обновляется в реальном времени.</p>\n  </div>\n\`;`;
+    document.getElementById('code').value = fileContents[name] || defaultCode;
+    document.getElementById('modal').classList.add('open');
+    renderPreview();
+  }
+  function saveEditorFile(){
+    if(!activeFile) return;
+    fileContents[activeFile] = document.getElementById('code').value;
+    saveLS('fileContents', fileContents);
+    showToast('Сохранено: ' + activeFile);
+  }
+  function closeEditor(){ document.getElementById('modal').classList.remove('open'); }
+  function renderPreview(){
+    const code = document.getElementById('code').value;
+    document.getElementById('preview').srcdoc =
+      `<html><body style="margin:0;padding:0;background:#0a0807;"><div id="root"></div><scr` + `ipt>${code}<\/scr` + `ipt></body></html>`;
+  }
+
+  /* ---------- Options modal ---------- */
+  function setGender(g){
+    agent.gender = g;
+    document.querySelectorAll('#ag-gender button').forEach(b => b.classList.toggle('sel', b.dataset.g === g));
+  }
+  function openOptions(tab){
+    toggleSidebar(false);
+    document.getElementById('ag-name').value = agent.name;
+    document.getElementById('ag-sys').value = agent.systemPrompt;
+    document.getElementById('ag-model').value = agent.model;
+    document.getElementById('ag-temp').value = agent.temperature;
+    document.getElementById('ag-temp-val').textContent = agent.temperature.toFixed(2);
+    document.getElementById('ag-voice').innerHTML = GEMINI_VOICES.map(v => `<option ${v === agent.voice ? 'selected' : ''}>${v}</option>`).join('');
+    setGender(agent.gender);
+    drawProviders();
+    setOptTab(tab || 'agent');
+    document.getElementById('opt-modal').classList.add('open');
+  }
+  function closeOptions(){ document.getElementById('opt-modal').classList.remove('open'); }
+  function setOptTab(t){
+    const map = {agent:['pane-agent','tab-agent'], providers:['pane-prov','tab-prov'], workspace:['pane-ws','tab-ws'], antigravity:['pane-ag','tab-ag']};
+    Object.keys(map).forEach(k => {
+      document.getElementById(map[k][0]).style.display = k === t ? 'block' : 'none';
+      document.getElementById(map[k][1]).classList.toggle('active', k === t);
+    });
+  }
+  function drawProviders(){
+    const opts = Object.keys(PROV_LABEL);
+    document.getElementById('prov-list').innerHTML = providers.slice().sort((a,b) => a.priority - b.priority).map(p => `
+      <div class="prov">
+        <div class="prov-top">
+          <span class="prov-id">${esc(p.id)}</span>
+          <span class="prov-prov">${PROV_LABEL[p.provider] || esc(p.provider)}</span>
+          <span class="prov-toggle ${p.isActive ? 'on' : 'off'}" onclick="toggleProv('${p.id}')">${p.isActive ? 'ON' : 'OFF'}</span>
+          <button class="prov-del" onclick="delProv('${p.id}')" aria-label="Удалить">${SVG.ban}</button>
+        </div>
+        <div class="prov-grid">
+          <div><small>Провайдер</small>
+            <select class="opt-input" onchange="setProv('${p.id}','provider',this.value)">
+              ${opts.map(k => `<option value="${k}" ${k === p.provider ? 'selected' : ''}>${PROV_LABEL[k]}</option>`).join('')}
+            </select></div>
+          <div><small>Приоритет</small>
+            <input class="opt-input" type="number" value="${p.priority}" onchange="setProv('${p.id}','priority',parseInt(this.value || '0',10))" /></div>
+        </div>
+        <small>API Key</small>
+        <input class="opt-input" type="password" value="${esc(p.apiKey)}" placeholder="sk-…" onchange="setProv('${p.id}','apiKey',this.value)" />
+        <small>Endpoint</small>
+        <input class="opt-input" value="${esc(p.endpoint)}" onchange="setProv('${p.id}','endpoint',this.value)" />
+      </div>`).join('');
+  }
+  function setProv(id, k, v){ const p = providers.find(x => x.id === id); if(p){ p[k] = v; drawProviders(); } }
+  function toggleProv(id){ const p = providers.find(x => x.id === id); if(p){ p.isActive = !p.isActive; drawProviders(); } }
+  function delProv(id){ providers = providers.filter(x => x.id !== id); drawProviders(); }
+  function addProvider(){
+    providers.push({id:'channel-' + Math.random().toString(36).slice(2,6), provider:'gemini', apiKey:'', endpoint:'https://api.example.com/v1', priority:providers.length, isActive:true});
+    drawProviders();
+  }
+  function saveOptions(){
+    agent.name = document.getElementById('ag-name').value;
+    agent.systemPrompt = document.getElementById('ag-sys').value;
+    agent.model = document.getElementById('ag-model').value;
+    agent.temperature = parseFloat(document.getElementById('ag-temp').value);
+    agent.voice = document.getElementById('ag-voice').value;
+    saveLS('agent', agent);
+    saveLS('providers', providers);
+    closeOptions();
+    pushBot('⚙️ Настройки сохранены: ' + agent.name + ' · ' + agent.gender + ' · голос ' + agent.voice + ' · ' + agent.model + ' · t=' + agent.temperature.toFixed(2));
+  }
+
+  /* ---------- Independent Workspace Sync (Drive, Docs, Keep) ---------- */
+  window.__eternaWorkspaceSyncHandlers = window.__eternaWorkspaceSyncHandlers || {
+    drive: null,
+    docs: null,
+    keep: null
+  };
+  const WS_LABELS = {drive:'Google Drive', docs:'Google Docs', keep:'Google Keep'};
+
+  function setWsStatus(service, state, text){
+    const el = document.getElementById('ws-status-' + service);
+    if(!el) return;
+    el.className = 'ws-status ' + state;
+    el.textContent = text;
+  }
+
+  async function syncWorkspaceService(service){
+    const btn = document.getElementById('ws-btn-' + service);
+    const label = WS_LABELS[service] || service;
+    if(btn) btn.disabled = true;
+    setWsStatus(service, 'syncing', 'Синхронизация…');
+    try{
+      const handlers = window.__eternaWorkspaceSyncHandlers || {};
+      const fn = handlers[service];
+      if(typeof fn !== 'function'){
+        throw new Error(`Обработчик не подключён в window.__eternaWorkspaceSyncHandlers.${service}`);
+      }
+      const res = await fn();
+      const summary = (res && typeof res === 'object' && res.message) ? res.message : 'Синхронизировано';
+      setWsStatus(service, 'success', summary);
+      return {service, status:'fulfilled', summary};
+    }catch(err){
+      const msg = err && err.message ? err.message : String(err);
+      setWsStatus(service, 'error', `${label}: ${msg}`);
+      return {service, status:'rejected', reason:msg};
+    }finally{
+      if(btn) btn.disabled = false;
+    }
+  }
+
+  async function syncAllWorkspace(){
+    const allBtn = document.getElementById('ws-sync-all-btn');
+    if(allBtn) allBtn.disabled = true;
+    try{
+      const results = await Promise.allSettled([
+        syncWorkspaceService('drive'),
+        syncWorkspaceService('docs'),
+        syncWorkspaceService('keep')
+      ]);
+      const ok = results.filter(r => r.status === 'fulfilled' && r.value && r.value.status === 'fulfilled').length;
+      showToast(`Синхронизация завершена: ${ok}/3 успешно`);
+    }finally{
+      if(allBtn) allBtn.disabled = false;
+    }
+  }
+
+  /* ---------- Antigravity · MCP ---------- */
+  function copyAgentsMd(){
+    copyText(document.getElementById('agents-md-box').value, 'AGENTS.md скопирован');
+  }
+  function launchProductionChain(){
+    closeOptions();
+    messages.push({id:uid(), text:'@PRM-UI-Production-Chain', sender:'user'});
+    messages.push(buildPlan('PRM-UI-Production-Chain (Antigravity + Sentinel + OTK)', 0));
+    renderMessages();
+  }
+
+  /* ---------- Telemetry & FastAPI WAF Rules Router mirror ---------- */
+  const WAF_PATTERN_MAP = {
+    sqli: '(union\\s+select|or\\s+1=1|--|;\\s*drop)',
+    xss: '(<script|onerror\\s*=|javascript:)',
+    prompt_injection: '(ignore\\s+previous\\s+instructions|system\\s+prompt)',
+    rate_limit: 'rate>100/60s',
+    bot_scan: '(sqlmap|nikto|nmap|masscan)'
+  };
+  let wafRules = loadLS('wafRules', [
+    {
+      rule_id: 'waf-prompt_injection-seed01a9b2c3',
+      target_path: '/api/v1/agent',
+      category: 'prompt_injection',
+      action: 'block',
+      pattern_hint: WAF_PATTERN_MAP.prompt_injection,
+      description: 'Базовая защита MCP-шлюза от prompt injection',
+      enabled: true,
+      created_at: new Date().toISOString()
+    }
+  ]);
+
+  function openTelemetry(){
+    toggleSidebar(false);
+    drawWafRules();
+    document.getElementById('telemetry-modal').classList.add('open');
+  }
+  function closeTelemetry(){ document.getElementById('telemetry-modal').classList.remove('open'); }
+
+  async function buildRuleId(targetPath, category){
+    const raw = `${targetPath}:${category}`;
+    if(window.crypto && window.crypto.subtle){
+      try{
+        const data = new TextEncoder().encode(raw);
+        const hash = await window.crypto.subtle.digest('SHA-256', data);
+        const hex = Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2,'0')).join('').slice(0,12);
+        return `waf-${category}-${hex}`;
+      }catch(e){}
+    }
+    let h = 2166136261;
+    for(let i = 0; i < raw.length; i++){ h ^= raw.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return `waf-${category}-${(h >>> 0).toString(16).padStart(8,'0')}0000`.slice(0, 17 + category.length);
+  }
+
+  async function generateWafRule(){
+    const pathEl = document.getElementById('waf-path');
+    const errEl = document.getElementById('waf-error');
+    const targetPath = pathEl.value.trim();
+    const category = document.getElementById('waf-cat').value;
+    const action = document.getElementById('waf-action').value;
+    const desc = document.getElementById('waf-desc').value.trim();
+    if(!targetPath || !targetPath.startsWith('/')){
+      errEl.textContent = "target_path должен начинаться с '/' (например, /api/v1/auth).";
+      return;
+    }
+    if(targetPath.length > 256){
+      errEl.textContent = 'target_path не должен превышать 256 символов.';
+      return;
+    }
+    errEl.textContent = '';
+    const ruleId = await buildRuleId(targetPath, category);
+    const rule = {
+      rule_id: ruleId,
+      target_path: targetPath,
+      category,
+      action,
+      pattern_hint: WAF_PATTERN_MAP[category],
+      description: desc || `Auto-generated ${category} protection for ${targetPath}`,
+      enabled: true,
+      created_at: new Date().toISOString()
+    };
+    const idx = wafRules.findIndex(r => r.rule_id === ruleId);
+    if(idx >= 0) wafRules[idx] = rule;
+    else wafRules.unshift(rule);
+    saveLS('wafRules', wafRules);
+    document.getElementById('waf-desc').value = '';
+    drawWafRules();
+    showToast('Правило WAF сохранено: ' + ruleId);
+  }
+
+  function deleteWafRule(id){
+    wafRules = wafRules.filter(r => r.rule_id !== id);
+    saveLS('wafRules', wafRules);
+    drawWafRules();
+  }
+
+  function copyWafJson(){
+    copyText(JSON.stringify(wafRules, null, 2), 'JSON правил WAF скопирован');
+  }
+
+  function drawWafRules(){
+    const host = document.getElementById('waf-list');
+    if(!wafRules.length){
+      host.innerHTML = '<div style="font-size:12px;color:rgba(255,200,160,.6)">Правил пока нет.</div>';
+      return;
+    }
+    host.innerHTML = wafRules.map(r => `
+      <div class="waf-item">
+        <div class="waf-item-head">
+          <span class="waf-badge ${esc(r.action)}">${esc(r.action)}</span>
+          <span style="font-weight:800;color:#fff2e8">${esc(r.category)}</span>
+          <span class="waf-code">${esc(r.target_path)}</span>
+          <button class="prov-del" style="margin-left:auto" onclick="deleteWafRule('${esc(r.rule_id)}')" aria-label="Удалить">${SVG.ban}</button>
+        </div>
+        <div class="waf-code" style="color:rgba(255,205,160,.75);margin-bottom:3px">${esc(r.pattern_hint)}</div>
+        <div style="font-size:11px;color:rgba(255,220,190,.65)">${esc(r.description)} · <code>${esc(r.rule_id)}</code></div>
+      </div>
+    `).join('');
+  }
+
+  /* ---------- toolrow ---------- */
+  function drawToolrow(){
+    const skills = SKILLS.map(([n,i]) => `<button class="skillpill" title="${n}" onclick="triggerSkillChip('${n}')">${ICONS[i]}<span>${n}</span></button>`).join('');
+    const mcp = `<button class="mcp-btn" onclick="openOptions('antigravity')">${SVG.boxes}<span>Antigravity · MCP</span></button>`;
+    document.getElementById('toolrow').innerHTML = skills + mcp;
+  }
+
+  /* ---------- landing ---------- */
+  function enterHost(){
+    document.getElementById('landing').classList.add('hidden');
+    if(window.speechSynthesis){ try{ window.speechSynthesis.getVoices(); }catch(e){} }
+  }
+  try{
+    if(new URLSearchParams(location.search).get('embed') === '1'){
+      const _l = document.getElementById('landing');
+      if(_l) _l.classList.add('hidden');
+    }
+  }catch(e){}
+
+  /* ---------- sparks ---------- */
+  (function makeSparks(){
+    const host = document.getElementById('sparks');
+    if(!host) return;
+    for(let i = 0; i < 32; i++){
+      const s = document.createElement('span');
+      s.className = 'spark';
+      const size = 1.5 + Math.random() * 2.8;
+      const rise = 45 + Math.random() * 28;
+      const drift = (Math.random() * 2 - 1) * 44;
+      s.style.left = (Math.random() * 100) + 'vw';
+      s.style.width = size + 'px';
+      s.style.height = size + 'px';
+      s.style.setProperty('--rise', '-' + rise + 'vh');
+      s.style.setProperty('--drift', drift + 'px');
+      s.style.setProperty('--dur', (4 + Math.random() * 4) + 's');
+      s.style.setProperty('--delay', (Math.random() * 6) + 's');
+      host.appendChild(s);
+    }
+  })();
+
+  renderMessages();
+  drawToolrow();
+  document.getElementById('tts-btn').style.color = ttsEnabled ? 'var(--amber)' : '#777';
+</script>
+</body>
+</html>
