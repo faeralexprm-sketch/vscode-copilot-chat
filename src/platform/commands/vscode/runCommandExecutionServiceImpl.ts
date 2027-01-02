@@ -15,11 +15,14 @@ export class RunCommandExecutionServiceImpl extends Disposable implements IRunCo
 	}
 	async executeCommand(command: string, ...args: any[]): Promise<any> {
 		try {
-			const result = vscode.commands.executeCommand(command, ...args);
+			// Commands are almost always async, so we must await before reporting success/failure.
+			const result = await vscode.commands.executeCommand(command, ...args);
 			this.telemetryService.sendMSFTTelemetryEvent('automaticCommandExecutedSucceeded', { command: command, args: args?.join(',') });
 			return result;
 		} catch (e) {
 			this.telemetryService.sendMSFTTelemetryEvent('automaticCommandExecutedFailed', { command: command, args: args?.join(','), e });
+			// Re-throw so callers can report the failure to the model instead of assuming the command worked.
+			throw e;
 		}
 	}
 }
